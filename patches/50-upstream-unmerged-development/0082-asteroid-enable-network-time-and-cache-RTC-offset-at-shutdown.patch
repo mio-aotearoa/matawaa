@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 19:42:50 +1100
+Subject: [PATCH] asteroid: enable ConnMan time updates and save RTC offset at
+ shutdown
+
+---
+ examples/asteroid/asteroid-desktop.nix | 23 ++++++++++++++---------
+ 1 file changed, 14 insertions(+), 9 deletions(-)
+
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 830cf41e..0abbf614 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -22,6 +22,12 @@ let
+ 
+   isLegacy = config.mobile.hardware.watch.kernel != "modern";
+ 
++  saveRtcOffset = pkgs.writeShellScript "swclock-offset-save" ''
++    if [ "$(${pkgs.coreutils}/bin/date +%s)" -gt 1775000000 ]; then
++      exec ${pkgs.asteroid.swclock-offset}/bin/swclock-offset-shutdown
++    fi
++  '';
++
+   # Disable tilt-to-wake by default (triggers too easily on wrist motion;
+   # users can still enable it in Settings -> Display -> Tilt-to-wake).
+   # On Hoki, also keep proximity uncovered (no proximity sensor) and
+@@ -291,6 +297,7 @@ in
+         "C /var/lib/connman/settings 0644 root root - ${pkgs.writeText "connman-settings" ''
+           [global]
+           OfflineMode=false
++          TimeUpdates=auto
+ 
+           [Bluetooth]
+           Enable=true
+@@ -619,13 +626,15 @@ in
+       systemd.services.swclock-offset-shutdown = mkIf isLegacy {
+         description = "Cache the RTC offset before shutdown";
+         wantedBy = [ "shutdown.target" ];
+-        before = [ "shutdown.target" ];
+-        conflicts = [ "shutdown.target" ];
++        before = [
++          "shutdown.target"
++          "umount.target"
++        ];
+         unitConfig.DefaultDependencies = false;
+         serviceConfig = {
+           Type = "oneshot";
+-          TimeoutSec = 0;
+-          ExecStart = "${pkgs.asteroid.swclock-offset}/bin/swclock-offset-shutdown";
++          TimeoutSec = "5s";
++          ExecStart = "${saveRtcOffset}";
+         };
+       };
+       # Also snapshot the RTC offset hourly while running (once wall clock has
+@@ -635,11 +644,7 @@ in
+         description = "Periodically cache the RTC offset";
+         serviceConfig = {
+           Type = "oneshot";
+-          ExecStart = "${pkgs.writeShellScript "swclock-offset-save" ''
+-            if [ "$(${pkgs.coreutils}/bin/date +%s)" -gt 1775000000 ]; then
+-              exec ${pkgs.asteroid.swclock-offset}/bin/swclock-offset-shutdown
+-            fi
+-          ''}";
++          ExecStart = "${saveRtcOffset}";
+         };
+       };
+       systemd.timers.swclock-offset-save = mkIf isLegacy {

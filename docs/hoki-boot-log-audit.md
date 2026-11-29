@@ -16,7 +16,7 @@ Captured from `root@192.168.8.187` (`fossil-hoki`, Linux `4.14.216`) across `boo
 - [x] **10. `bluebinder.service` first-start race with `android.hardware.bluetooth@1.0-service-qti`**
 - [x] **11. `sensorlogd` midnight `failed to open file` warning & 60s MCE `cpu-keepalive` chatter**
 - [x] **12. Clock / NTP fallback after low-battery shutdown & `qrtr-ns` `del_client` warning**
-- [ ] **Hoki reboot hang and automatic NTP after a cold boot remain open**
+- [ ] **Verify cold-boot time recovery and off-charger battery life**
 - [x] **13. Post-Gen-50 Regression: `/dev/block/bootdevice/by-name -> /dev/disk/by-partlabel` + `ln_force` `ELOOP` self-symlinks causing Modem/ADSP/WCNSS/BG-wear SSR storm (45% battery drain, dead Wi-Fi & Bluetooth)**
 - [x] **14. Post-Gen-50 / Gen-49 Regression: Orphan `/run/psplash_fifo` blocking `asteroid-launcher.service` `ExecStartPost` and rebooting the UI every 180s**
 
@@ -170,3 +170,26 @@ Wi-Fi while the launcher PID stayed unchanged, and the second-display timer
 successfully ran its initial time sync. The watch clock matched the host on
 follow-up, while automatic NTP convergence and long-term battery life still
 need verification.
+
+## Clock and shutdown follow-up
+
+On generation 51, ConnMan had fallback servers configured but reported
+`TimeUpdates=manual` through its clock API. Setting that property to `auto`
+made ConnMan report `TimeserverSynced=true` on the active Wi-Fi connection.
+New installations now seed automatic time updates. Existing settings are
+preserved, and this watch's clock mode was changed through ConnMan's API.
+
+The old shutdown offset service conflicted with the same target that wanted
+it. The new unit runs before shutdown and filesystem unmount, with a bounded
+run time and the same date guard as the periodic save.
+
+The generation 50 shutdown journal reached systemd's final reboot phase. The
+older recursive kernel fault in TODO item 1.5 did not appear in that journal.
+The watch was docked during the follow-up, when the configured Hoki policy
+intentionally inhibits autosuspend. Off-charger battery life still needs an
+undocked observation.
+
+The clock-fix profile was staged as generation 52 using the same boot image
+as generation 51. A normal reboot from generation 51 dropped USB and Wi-Fi.
+Generation 52 needs to be confirmed from the watch before evaluating the new
+shutdown unit. This boot attempt did not write the boot partition.
