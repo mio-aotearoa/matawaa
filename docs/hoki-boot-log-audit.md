@@ -189,7 +189,14 @@ The watch was docked during the follow-up, when the configured Hoki policy
 intentionally inhibits autosuspend. Off-charger battery life still needs an
 undocked observation.
 
-The clock-fix profile was staged as generation 52 using the same boot image
-as generation 51. A normal reboot from generation 51 dropped USB and Wi-Fi.
-Generation 52 needs to be confirmed from the watch before evaluating the new
-shutdown unit. This boot attempt did not write the boot partition.
+Generation 52 booted with the same boot image as generation 51 and was
+confirmed over Wi-Fi at `192.168.8.188`. The boot offset service exited
+successfully. The new shutdown unit also exited successfully when started
+manually and updated the offset file. Its execution during an actual shutdown
+still needs verification.
+
+ConnMan came up in manual mode after the restart. Setting it to automatic
+again produced a logged NTP adjustment and `TimeserverSynced=true`. The
+on-disk `TimeUpdates=auto` setting was flushed to storage. Persistence on a
+subsequent boot remains unverified. The last shutdown journal reached
+systemd's final reboot phase and contained no recursive fault.
