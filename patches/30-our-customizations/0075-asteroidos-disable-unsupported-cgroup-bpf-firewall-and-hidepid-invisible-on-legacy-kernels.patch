@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sat, 28 Nov 2026 23:25:15 +1100
+Subject: [PATCH 08/13] asteroidos: disable unsupported cgroup bpf-firewall and
+ hidepid=invisible on legacy kernels
+
+---
+ devices/families/asteroidos.nix | 81 +++++++++++++++++++++++++++++++++
+ 1 file changed, 81 insertions(+)
+
+diff --git a/devices/families/asteroidos.nix b/devices/families/asteroidos.nix
+index e256f2ce..79cf0fd8 100644
+--- a/devices/families/asteroidos.nix
++++ b/devices/families/asteroidos.nix
+@@ -196,6 +196,87 @@ in
+   # Default stateVersion
+   system.stateVersion = mkDefault "26.11";
+ 
++  # Linux 4.9/4.14 vendor kernels reject cgroup BPF firewall programs with E2BIG
++  # ("bpf-firewall: Attaching egress BPF program ... Argument list too long") and
++  # pre-5.8 procfs lacks "hidepid=invisible" (ProtectProc=invisible). Clear both
++  # on legacy watch kernels, and keep the inert systemd-timesync account present
++  # when timesyncd is disabled so dbus-daemon's bundled org.freedesktop.timesync1.conf
++  # does not warn about an unknown username.
++  systemd.settings.Manager = mkIf (kernelMode != "modern") {
++    DefaultIPAccounting = lib.mkForce false;
++  };
++
++  systemd.services.systemd-hostnamed = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.systemd-journald = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.systemd-localed = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.systemd-logind = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.systemd-oomd = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.systemd-timedated = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.systemd-udevd = mkIf (kernelMode != "modern") {
++    overrideStrategy = "asDropin";
++    serviceConfig = {
++      IPAddressAllow = lib.mkForce "";
++      IPAddressDeny = lib.mkForce "";
++      ProtectProc = lib.mkForce "default";
++    };
++  };
++  systemd.services.wpa_supplicant.serviceConfig = mkIf (kernelMode != "modern") {
++    IPAddressAllow = lib.mkForce [ ];
++    IPAddressDeny = lib.mkForce [ ];
++    ProtectProc = lib.mkForce "default";
++  };
++  systemd.services.bluetooth.serviceConfig = mkIf (kernelMode != "modern") {
++    ProtectProc = lib.mkForce "default";
++  };
++
++  users.users.systemd-timesync = mkIf (!config.services.timesyncd.enable) {
++    isSystemUser = true;
++    group = "systemd-timesync";
++  };
++  users.groups.systemd-timesync = mkIf (!config.services.timesyncd.enable) { };
++
+   # Smartwatch stem/power button should be handled by compositor/shell, not
+   # logind shutdown; match AsteroidOS systemd-conf powerkey.conf.
+   # Reference: https://github.com/AsteroidOS/meta-asteroid/blob/master/recipes-core/systemd/systemd-conf/powerkey.conf

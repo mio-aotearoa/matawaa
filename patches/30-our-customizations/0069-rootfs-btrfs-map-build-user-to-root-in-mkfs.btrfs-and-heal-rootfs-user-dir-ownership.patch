@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 18:21:20 +1100
+Subject: [PATCH 02/13] rootfs/btrfs: map build user to root in mkfs.btrfs and
+ heal rootfs/user dir ownership
+
+---
+ devices/families/asteroidos.nix                 | 17 +++++++++++++++++
+ examples/asteroid/asteroid-desktop.nix          | 13 ++++++++-----
+ .../filesystem-image/filesystem/btrfs.nix       |  6 +++++-
+ 3 files changed, 30 insertions(+), 6 deletions(-)
+
+diff --git a/devices/families/asteroidos.nix b/devices/families/asteroidos.nix
+index 4ba4eebe..ad38e43d 100644
+--- a/devices/families/asteroidos.nix
++++ b/devices/families/asteroidos.nix
+@@ -245,6 +245,23 @@ in
+   # Default to ext4 root filesystem for compatibility across vendor kernels
+   mobile.generatedFilesystems.rootfs.filesystem = mkDefault "ext4";
+ 
++  # Earlier btrfs rootfs images ran mkfs.btrfs without mapping the Nix sandbox
++  # user to 0:0, leaving /, /var, /var/lib, and /nix owned by uid 1000 (ceres)
++  # and causing systemd-tmpfiles safe-path-transition failures at boot. Heal
++  # top-level system directories non-recursively during stage-2 / activation.
++  system.activationScripts.fixRootfsOwnership = ''
++    for d in / /nix /nix/var /var /var/lib /var/log /var/cache /var/empty /etc /usr /usr/libexec /lib /lib/firmware /sbin /home /root /mnt /data; do
++      if [ -d "$d" ] && [ ! -L "$d" ]; then
++        chown 0:0 "$d" 2>/dev/null || true
++      fi
++    done
++    for ud in /home/ceres/.local /home/ceres/.local/share; do
++      if [ -d "$ud" ] && [ ! -L "$ud" ]; then
++        chown ceres:users "$ud" 2>/dev/null || true
++      fi
++    done
++  '';
++
+   # Common kernel parameters recommended for AsteroidOS android-based kernels
+   boot.kernelParams = [
+     "loop.max_part=7"
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index b73661fb..9a9d459b 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -274,8 +274,9 @@ in
+         "d /var/lib/mce 0755 root root -"
+         "C /var/lib/mce/builtin-gconf.values 0644 root root - ${mcePackage}/share/mce/builtin-gconf.values"
+         # Upstream connman_%.bbappend seeds /var/lib/connman/settings.
++        # Use "C" (not "C+") so saved user Wi-Fi/Bluetooth state survives reboots.
+         "d /var/lib/connman 0755 root root -"
+-        "C+ /var/lib/connman/settings 0644 root root - ${pkgs.writeText "connman-settings" ''
++        "C /var/lib/connman/settings 0644 root root - ${pkgs.writeText "connman-settings" ''
+           [global]
+           OfflineMode=false
+ 
+@@ -289,7 +290,7 @@ in
+         ''}"
+         # Upstream dsme_git.bb seeds /var/lib/dsme/alarm_queue_status.
+         "d /var/lib/dsme 0755 root root -"
+-        "C+ /var/lib/dsme/alarm_queue_status 0644 root root - ${pkgs.writeText "dsme-alarm-queue-status" "0\n"}"
++        "C /var/lib/dsme/alarm_queue_status 0644 root root - ${pkgs.writeText "dsme-alarm-queue-status" "0\n"}"
+         # Upstream nfcd state storage directory.
+         "d /var/lib/nfcd 0700 root root -"
+         # Upstream timed_git.bb creates /var/lib/timed for shared events/settings.
+@@ -309,13 +310,15 @@ in
+         # Upstream asteroid-launcher_git.bb seeds the privileged notification DB.
+         # mkcal (used by nemo-qml-plugin-calendar) creates its database under
+         # ~/.local/share/system/Calendar, so that tree must belong to ceres.
++        "d /home/ceres/.local 0755 ceres users -"
++        "d /home/ceres/.local/share 0755 ceres users -"
+         "d /home/ceres/.local/share/system 0755 ceres users -"
+         "d /home/ceres/.local/share/system/Calendar 0755 ceres users -"
+         "d /home/ceres/.local/share/system/privileged 0755 ceres users -"
+         "d /home/ceres/.local/share/system/privileged/Notifications 0755 ceres users -"
+-        "C+ /home/ceres/.local/share/system/privileged/Notifications/notifications.db 0600 ceres users - ${launcherNotifications}"
+-        "C+ /home/ceres/.local/share/system/privileged/Notifications/notifications.db-wal 0600 ceres users - ${launcherNotificationsWal}"
+-        "C+ /home/ceres/.local/share/system/privileged/Notifications/notifications.db-shm 0600 ceres users - ${launcherNotificationsShm}"
++        "C /home/ceres/.local/share/system/privileged/Notifications/notifications.db 0600 ceres users - ${launcherNotifications}"
++        "C /home/ceres/.local/share/system/privileged/Notifications/notifications.db-wal 0600 ceres users - ${launcherNotificationsWal}"
++        "C /home/ceres/.local/share/system/privileged/Notifications/notifications.db-shm 0600 ceres users - ${launcherNotificationsShm}"
+       ];
+ 
+       # Link AsteroidOS shared resources into /run/current-system/sw/share
+diff --git a/overlay/image-builder/filesystem-image/filesystem/btrfs.nix b/overlay/image-builder/filesystem-image/filesystem/btrfs.nix
+index a25d9181..5edbc59c 100644
+--- a/overlay/image-builder/filesystem-image/filesystem/btrfs.nix
++++ b/overlay/image-builder/filesystem-image/filesystem/btrfs.nix
+@@ -60,6 +60,7 @@ in
+     (mkIf enabled {
+       nativeBuildInputs = with pkgs.buildPackages; [
+         btrfs-progs
++        util-linux
+       ];
+ 
+       blockSize = config.helpers.size.KiB 4;
+@@ -76,7 +77,10 @@ in
+ 
+       buildPhases = {
+         copyPhase = ''
+-          mkfs.btrfs \
++          # Map the unprivileged Nix build user (uid 1000) to root (0:0) so
++          # mkfs.btrfs -r . does not stamp uid 1000 (ceres on the watch) onto /
++          # and break systemd-tmpfiles safe-path-transition checks at boot.
++          unshare -r mkfs.btrfs \
+             -f \
+             -O ^block-group-tree \
+             -r . \

@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 11:21:02 +1100
+Subject: [PATCH 12/13] asteroid: fix sensorlogd midnight file-open warning/log
+ spam and quiet default mce
+
+---
+ examples/asteroid/asteroid-desktop.nix        |  2 +-
+ overlay/asteroidos/community-apps/default.nix | 34 +++++++++++++++++++
+ 2 files changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 6ec98602..9560f889 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -424,7 +424,7 @@ in
+           # fails ("Cannot open `/var/run/mce/boot' for writing").
+           RuntimeDirectory = "mce";
+           RuntimeDirectoryMode = "0755";
+-          ExecStart = "${mcePackage}/sbin/mce --systemd${lib.optionalString debugBuild " --verbose"}";
++          ExecStart = "${mcePackage}/sbin/mce --systemd${lib.optionalString config.mobile.hardware.watch.stage1-pause-debug.enable " --verbose"}";
+           TimeoutSec = 2;
+           Restart = "always";
+           RestartSec = "1s";
+diff --git a/overlay/asteroidos/community-apps/default.nix b/overlay/asteroidos/community-apps/default.nix
+index 4c9b3dd5..a4f20afe 100644
+--- a/overlay/asteroidos/community-apps/default.nix
++++ b/overlay/asteroidos/community-apps/default.nix
+@@ -79,6 +79,40 @@ rec {
+     patches = [
+       ./sensorlogd-sleep-monitor.patch
+     ];
++    # Silence midnight-rollover "failed to open file" when today's log does not
++    # exist yet, avoid UB QString(0) in `{0,0}`, and drop per-line qDebug() dump
++    # in fileGetPrevRecord() that re-logged the entire daily file every 10 min.
++    postPatch = ''
++      awk '
++        /^QStringList fileGetPrevRecord\(/ {
++          print "QStringList fileGetPrevRecord(QString sensorPrefix, QDateTime recordTime) {"
++          print "    QFile file(fileNameForDate(recordTime.date(), sensorPrefix));"
++          print "    if (!file.exists()) { return {}; }"
++          print "    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {"
++          print "        qWarning() << \"failed to open file\" << file.fileName();"
++          print "        return {};"
++          print "    }"
++          print "    QTextStream inStream(&file);"
++          print "    QString line;"
++          print "    while (!inStream.atEnd()) {"
++          print "        const QString next = inStream.readLine().trimmed();"
++          print "        if (!next.isEmpty()) { line = next; }"
++          print "    }"
++          print "    file.close();"
++          print "    return line.isEmpty() ? QStringList{} : line.split(\":\");"
++          print "}"
++          in_fn = 1
++          replaced = 1
++          next
++        }
++        in_fn {
++          if ($0 == "}") { in_fn = 0 }
++          next
++        }
++        { print }
++        END { if (!replaced) exit 1 }
++      ' daemon/logger.cpp > daemon/logger.cpp.new && mv daemon/logger.cpp.new daemon/logger.cpp
++    '';
+     # The wearable sensor types (QHrmSensor, QStepCounterSensor, …) come from
+     # Qt Sensors itself: the upstream AsteroidOS patches are applied to
+     # qt6.qtsensors in overlay/cross-compile.nix. No in-tree mock headers here.

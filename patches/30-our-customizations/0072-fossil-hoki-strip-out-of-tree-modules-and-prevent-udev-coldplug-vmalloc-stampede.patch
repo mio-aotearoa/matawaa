@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sat, 28 Nov 2026 23:19:38 +1100
+Subject: [PATCH 05/13] fossil-hoki: strip out-of-tree modules and prevent udev
+ coldplug vmalloc stampede
+
+---
+ devices/fossil-hoki/audio-modules.nix | 28 ++++++++++++++++++++++++++-
+ devices/fossil-hoki/wlan.nix          |  4 ++++
+ 2 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/devices/fossil-hoki/audio-modules.nix b/devices/fossil-hoki/audio-modules.nix
+index d448f41c..fd16c5c3 100644
+--- a/devices/fossil-hoki/audio-modules.nix
++++ b/devices/fossil-hoki/audio-modules.nix
+@@ -119,6 +119,7 @@ let
+       mkdir -p "$modDir/extra"
+       find asoc dsp ipc soc -name '*.ko' -exec cp -v {} "$modDir/extra/" \;
+       for ko in "$modDir/extra"/*.ko; do
++        ${kernel.stdenv.cc.targetPrefix}strip --strip-debug "$ko"
+         touch "$ko.cer"
+       done
+       touch "$modDir/modules.cer" "$modDir/modules.builtin" "$modDir/modules.builtin.modinfo"
+@@ -128,6 +129,31 @@ let
+   };
+ in
+ {
+-  # Loaded by init.rc (`exec -- /sbin/modprobe -a audio_apr ...`) before booting ADSP.
++  # Loaded sequentially by init.rc (`exec -- /sbin/modprobe -a audio_apr ...`)
++  # right before booting ADSP. Blacklist them from udev coldplug (`modprobe -b`)
++  # so 10+ parallel udev workers do not simultaneously map 3 MB audio_platform.ko
++  # into ARM32's 14 MB module region (vmalloc/module_alloc failures) or probe
++  # c051000.sound before firmware-mount-links-hoki and ADSP are ready.
+   boot.extraModulePackages = [ audioModules ];
++  boot.blacklistedKernelModules = [
++    "audio_adsp_loader"
++    "audio_analog_cdc"
++    "audio_apr"
++    "audio_digital_cdc"
++    "audio_machine"
++    "audio_mbhc"
++    "audio_native"
++    "audio_pinctrl_wcd"
++    "audio_platform"
++    "audio_q6"
++    "audio_q6_notifier"
++    "audio_stub"
++    "audio_swr"
++    "audio_swr_ctrl"
++    "audio_usf"
++    "audio_wcd9xxx"
++    "audio_wcd_core"
++    "audio_wsa881x"
++    "audio_wsa881x_analog"
++  ];
+ }
+diff --git a/devices/fossil-hoki/wlan.nix b/devices/fossil-hoki/wlan.nix
+index 938c4c9a..d47811df 100644
+--- a/devices/fossil-hoki/wlan.nix
++++ b/devices/fossil-hoki/wlan.nix
+@@ -124,6 +124,7 @@ let
+     installPhase = ''
+       mkdir -p $out/lib/modules/${kernel.modDirVersion}/extra
+       cp wlan.ko $out/lib/modules/${kernel.modDirVersion}/extra/wlan.ko
++      ${pkgs.stdenv.cc.targetPrefix}strip --strip-debug $out/lib/modules/${kernel.modDirVersion}/extra/wlan.ko
+       touch $out/lib/modules/${kernel.modDirVersion}/extra/wlan.ko.cer
+     '';
+   };
+@@ -143,4 +144,7 @@ in
+   # waits ~10 s for WCNSS, fails with "No such device", and holds
+   # sysinit.target (and therefore the whole boot) for that time.
+   boot.extraModulePackages = [ wlanModule ];
++  # Prevent udev coldplug (`modprobe -b`) from racing wlan-firmware-hoki.sh's
++  # explicit `modprobe wlan`.
++  boot.blacklistedKernelModules = [ "wlan" ];
+ }

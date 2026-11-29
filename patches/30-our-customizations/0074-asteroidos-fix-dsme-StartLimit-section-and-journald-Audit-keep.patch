@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 11:24:22 +1100
+Subject: [PATCH 07/13] asteroidos: fix dsme StartLimit section and journald
+ Audit=keep
+
+---
+ devices/families/asteroidos.nix        | 22 ++++++++++++++++++----
+ examples/asteroid/asteroid-desktop.nix | 10 ++++++----
+ 2 files changed, 24 insertions(+), 8 deletions(-)
+
+diff --git a/devices/families/asteroidos.nix b/devices/families/asteroidos.nix
+index ad38e43d..e256f2ce 100644
+--- a/devices/families/asteroidos.nix
++++ b/devices/families/asteroidos.nix
+@@ -269,10 +269,24 @@ in
+ 
+   # Persist the journal and coredumps only for stage1 debug/ssh bring-up;
+   # production watches keep the volatile journal to avoid eMMC/UFS writes.
+-  services.journald.settings.Journal = mkIf journalCfg.enable {
+-    Storage = lib.mkForce "persistent";
+-    SystemMaxUse = lib.mkForce "64M";
+-  };
++  # Nixpkgs defaults Audit=keep (systemd 258+), which systemd 257 rejects.
++  services.journald.settings.Journal = lib.mkMerge [
++    (mkIf (kernelMode == "legacy-systemd257") {
++      Audit = lib.mkForce false;
++    })
++    (mkIf journalCfg.enable {
++      Storage = lib.mkForce "persistent";
++      SystemMaxUse = lib.mkForce "64M";
++    })
++  ];
++
++  # Avoid btrfs copy-on-write fragmentation/slowdown warnings on persistent journals.
++  systemd.tmpfiles.rules =
++    mkIf (journalCfg.enable && config.mobile.generatedFilesystems.rootfs.filesystem == "btrfs")
++      [
++        "d /var/log/journal 2755 root systemd-journal - -"
++        "h /var/log/journal - - - - +C"
++      ];
+ 
+   # systemd-coredump writes external files for the launcher/compositor
+   # crashes that otherwise only appear as "Core dump" lines in kmsg.
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 8f723e80..08856d08 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -501,7 +501,12 @@ in
+           "dbus.service"
+         ];
+         conflicts = [ "shutdown.target" ];
+-        unitConfig.DefaultDependencies = false;
++        unitConfig = {
++          DefaultDependencies = false;
++          StartLimitIntervalSec = 600;
++          StartLimitBurst = 3;
++          StartLimitAction = "reboot";
++        };
+         environment = {
+           BOOTSTATE = "USER";
+           DSME_SOCKFILE = "/run/dsme.socket";
+@@ -511,9 +516,6 @@ in
+           ExecStart = "${pkgs.asteroid.dsme}/sbin/dsme -- -v 4 -p ${pkgs.asteroid.dsme}/lib/dsme/startup.so --systemd";
+           Restart = "always";
+           RestartSec = 1;
+-          StartLimitIntervalSec = 600;
+-          StartLimitBurst = 3;
+-          StartLimitAction = "reboot";
+         };
+       };
+ 

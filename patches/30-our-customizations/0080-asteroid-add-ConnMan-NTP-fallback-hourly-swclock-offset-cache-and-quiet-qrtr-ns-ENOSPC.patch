@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 11:22:55 +1100
+Subject: [PATCH 13/13] asteroid: add ConnMan NTP fallback, hourly
+ swclock-offset cache, and quiet qrtr-ns ENOSPC
+
+---
+ examples/asteroid/asteroid-desktop.nix | 26 ++++++++++++++++++++++++++
+ overlay/qrtr/qrtr.nix                  |  9 +++++++++
+ 2 files changed, 35 insertions(+)
+
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 9560f889..830cf41e 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -628,6 +628,27 @@ in
+           ExecStart = "${pkgs.asteroid.swclock-offset}/bin/swclock-offset-shutdown";
+         };
+       };
++      # Also snapshot the RTC offset hourly while running (once wall clock has
++      # advanced past systemd's built-in epoch) so low-battery brownouts or
++      # hard resets do not fall back months on the next boot.
++      systemd.services.swclock-offset-save = mkIf isLegacy {
++        description = "Periodically cache the RTC offset";
++        serviceConfig = {
++          Type = "oneshot";
++          ExecStart = "${pkgs.writeShellScript "swclock-offset-save" ''
++            if [ "$(${pkgs.coreutils}/bin/date +%s)" -gt 1775000000 ]; then
++              exec ${pkgs.asteroid.swclock-offset}/bin/swclock-offset-shutdown
++            fi
++          ''}";
++        };
++      };
++      systemd.timers.swclock-offset-save = mkIf isLegacy {
++        wantedBy = [ "timers.target" ];
++        timerConfig = {
++          OnBootSec = "2min";
++          OnCalendar = "hourly";
++        };
++      };
+ 
+       # Upstream meta-hoki IMAGE_INSTALL: bluebinder.
+       # Proxies the Android binder based Bluetooth HAL to BlueZ over vhci.
+@@ -719,6 +740,11 @@ in
+         # Qualcomm exposes a P2P interface alongside wlan0. Treating both as
+         # station interfaces duplicates every SSID and can select the wrong one.
+         networkInterfaceBlacklist = [ "p2p0" ];
++        # Provide fallback NTP servers so ConnMan steps the clock automatically
++        # over Wi-Fi even when timesyncd is disabled for BLE SetTime support.
++        extraConfig = ''
++          FallbackTimeservers=0.pool.ntp.org,1.pool.ntp.org,2.pool.ntp.org,3.pool.ntp.org
++        '';
+       };
+ 
+       # NixOS makes /etc/dbus-1 a single symlink to a generated config dir, so
+diff --git a/overlay/qrtr/qrtr.nix b/overlay/qrtr/qrtr.nix
+index ee05a620..16697cb1 100644
+--- a/overlay/qrtr/qrtr.nix
++++ b/overlay/qrtr/qrtr.nix
+@@ -17,6 +17,15 @@ stdenv.mkDerivation {
+     "CC=${stdenv.cc.targetPrefix}gcc"
+   ];
+ 
++  # On downstream Qualcomm 4.14 af_qrtr kernels, local service sockets that do
++  # not drain control frames return ENOSPC/ENOENT on DEL_CLIENT broadcasts and
++  # flood the journal with hundreds of warnings per day.
++  postPatch = ''
++    substituteInPlace src/ns.c \
++      --replace-fail $'if (rc < 0)\n\t\t\tPLOGW("del_client propagation failed");' \
++                     $'if (rc < 0 && errno != ENOSPC && errno != ENOENT)\n\t\t\tPLOGW("del_client propagation failed");'
++  '';
++
+   meta = with lib; {
+     description = "Userspace reference for net/qrtr in the Linux kernel";
+     homepage = "https://github.com/andersson/qrtr";

@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 18:23:40 +1100
+Subject: [PATCH 09/13] asteroid: package and enable
+ mapplauncherd-booster-asteroid for asteroid-qt6 apps
+
+---
+ examples/asteroid/asteroid-desktop.nix        | 18 ++++-
+ overlay/asteroidos/default.nix                |  4 +
+ .../default.nix                               | 76 +++++++++++++++++++
+ 3 files changed, 95 insertions(+), 3 deletions(-)
+ create mode 100644 overlay/asteroidos/mapplauncherd-booster-asteroid/default.nix
+
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 08856d08..a7e35dfb 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -169,8 +169,9 @@ in
+           gst_all_1.gstreamer.out
+           gst_all_1.gst-plugins-base
+           gst_all_1.gst-plugins-good
+-          # Provides the invoker command used by AsteroidOS Qt app launchers.
++          # Provides the invoker command and asteroid-qt6 booster for AsteroidOS Qt app launchers.
+           asteroid.mapplauncherd
++          (asteroid.mapplauncherd-booster-asteroid.override { inherit isLegacy; })
+           asteroid.asteroid-launcher
+           asteroid.asteroid-btsyncd
+           asteroid.nemo-qml-plugin-dbus
+@@ -253,8 +254,19 @@ in
+           tree
+         ]);
+ 
+-      # Install the probe units without scheduling telemetry automatically.
+-      systemd.packages = [ pkgs.asteroid.community-apps.wanze ];
++      # Install the probe units (without scheduling telemetry) and the QML Asteroid launch booster.
++      systemd.packages = [
++        pkgs.asteroid.community-apps.wanze
++        (pkgs.asteroid.mapplauncherd-booster-asteroid.override { inherit isLegacy; })
++      ];
++      systemd.user.services.booster-asteroid-qt6 = {
++        wantedBy = [ "default.target" ];
++        after = [ "asteroid-launcher.service" ];
++        unitConfig.ConditionUser = "!root";
++        environment = config.environment.variables // {
++          PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
++        };
++      };
+ 
+       # systemd 257 defaults DefaultIPAccounting=yes, which tries to set up BPF
+       # firewall maps. Linux 4.14 (vendor watch kernels) rejects that and floods
+diff --git a/overlay/asteroidos/default.nix b/overlay/asteroidos/default.nix
+index 53883454..c9069997 100644
+--- a/overlay/asteroidos/default.nix
++++ b/overlay/asteroidos/default.nix
+@@ -9,6 +9,10 @@ rec {
+   };
+ 
+   qml-asteroid = callPackage ./qml-asteroid { inherit noUsrShareHook mapplauncherd-qt; };
++  mapplauncherd-booster-asteroid = callPackage ./mapplauncherd-booster-asteroid {
++    inherit mapplauncherd mapplauncherd-qt;
++    inherit (pkgs) libhybris libglvnd;
++  };
+   mapplauncherd-qt = callPackage ./mapplauncherd-qt { inherit mapplauncherd metaAsteroidSrc; };
+   mapplauncherd = callPackage ./mapplauncherd { inherit metaAsteroidSrc; };
+ 
+diff --git a/overlay/asteroidos/mapplauncherd-booster-asteroid/default.nix b/overlay/asteroidos/mapplauncherd-booster-asteroid/default.nix
+new file mode 100644
+index 00000000..745b1aa5
+--- /dev/null
++++ b/overlay/asteroidos/mapplauncherd-booster-asteroid/default.nix
+@@ -0,0 +1,76 @@
++# Upstream: meta-asteroid/recipes-nemomobile/mapplauncherd/mapplauncherd-booster-asteroid_git.bb
++{
++  lib,
++  stdenv,
++  fetchFromGitHub,
++  pkg-config,
++  qt6,
++  mapplauncherd,
++  mapplauncherd-qt,
++  libhybris,
++  libglvnd,
++  isLegacy ? true,
++  buildPackages,
++}:
++
++stdenv.mkDerivation {
++  pname = "mapplauncherd-booster-asteroid";
++  version = "0-unstable-2026-03-28";
++
++  src = fetchFromGitHub {
++    owner = "AsteroidOS";
++    repo = "mapplauncherd-booster-asteroid";
++    rev = "40f3ce8e479678b4fdb275982dc53bd0835ea884";
++    sha256 = "1x31b3z787z90w4fkywhxaaki30a6vsqmj1kj16qsz3p0sb1svrr";
++  };
++
++  strictDeps = true;
++  dontWrapQtApps = true;
++
++  nativeBuildInputs = [
++    pkg-config
++  ];
++
++  buildInputs = [
++    qt6.qtbase
++    qt6.qtdeclarative
++    mapplauncherd
++    mapplauncherd-qt
++  ]
++  ++ (if isLegacy then [ libhybris ] else [ libglvnd ]);
++
++  postPatch = ''
++    substituteInPlace booster-asteroid.pro \
++      --replace-fail 'INCLUDEPATH += /usr/include/applauncherd/' \
++                     'INCLUDEPATH += ${mapplauncherd}/include/applauncherd ${mapplauncherd-qt}/include/mdeclarativecache6' \
++      --replace-fail '/usr/libexec/mapplauncherd/' "$out/libexec/mapplauncherd/" \
++      --replace-fail '/usr/share/' "$out/share/" \
++      --replace-fail '/usr/lib/systemd/user/' "$out/lib/systemd/user/"
++    substituteInPlace src/qmlbooster.cpp \
++      --replace-fail '"/usr/share/booster-"' "\"$out/share/booster-\""
++    substituteInPlace data/booster-asteroid-qt6.service \
++      --replace-fail '/usr/libexec/mapplauncherd/' "$out/libexec/mapplauncherd/" \
++      --replace-fail 'EnvironmentFile=/var/lib/environment/mapplauncherd/asteroid-qt6.conf' \
++                     'EnvironmentFile=-/var/lib/environment/mapplauncherd/asteroid-qt6.conf' \
++      --replace-fail 'WantedBy=user-session.target' 'WantedBy=default.target'
++  '';
++
++  configurePhase = ''
++    runHook preConfigure
++    export QMAKEPATH="${qt6.qtbase.dev}:${qt6.qtdeclarative.dev}:${mapplauncherd-qt}"
++    ${buildPackages.qt6.qtbase}/bin/qmake -early \
++      "QMAKE_CC=$CC" "QMAKE_CXX=$CXX" "QMAKE_LINK=$CXX" \
++      "QMAKE_AR=$AR cqs" "QMAKE_STRIP=$STRIP" \
++      "QMAKE_PKG_CONFIG=$PKG_CONFIG"
++    runHook postConfigure
++  '';
++
++  enableParallelBuilding = true;
++
++  meta = {
++    description = "QML Asteroid launch booster for mapplauncherd (asteroid-qt6)";
++    homepage = "https://github.com/AsteroidOS/mapplauncherd-booster-asteroid";
++    license = lib.licenses.lgpl21Only;
++    platforms = lib.platforms.linux;
++  };
++}

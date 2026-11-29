@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sat, 28 Nov 2026 23:20:33 +1100
+Subject: [PATCH 06/13] asteroid: silence Wayland frame backingstore chatter in
+ launcher.log
+
+---
+ devices/fossil-hoki/default.nix        |  2 +-
+ examples/asteroid/asteroid-desktop.nix | 24 ++++++++----------------
+ 2 files changed, 9 insertions(+), 17 deletions(-)
+
+diff --git a/devices/fossil-hoki/default.nix b/devices/fossil-hoki/default.nix
+index c1a04e1a..100a90d3 100644
+--- a/devices/fossil-hoki/default.nix
++++ b/devices/fossil-hoki/default.nix
+@@ -393,7 +393,7 @@ in
+       QPA_HWC_FORCE_GLES=1
+       QPA_HWC2_FORCE_DOZE_UPDATE=1
+       QT_OPENGL_NO_BGRA=1
+-      ${lib.optionalString debugBuild ''
++      ${lib.optionalString config.mobile.hardware.watch.stage1-pause-debug.enable ''
+         QT_DEBUG_PLUGINS=1
+       ''}
+     ''} ./var/lib/environment/compositor/20-device.conf
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 0581621a..8f723e80 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -882,23 +882,15 @@ in
+             QT_QPA_EGLFS_ALWAYS_SET_MODE = "1";
+           }
+           // lib.optionalAttrs debugBuild {
+-            # Debug builds: turn on every trace the graphics stack can emit.
+-            # These are runtime switches only; the upstream code path is unchanged.
+-            # `*=false` also silences the default category, which is where QML
+-            # import/instantiation errors and the QML_IMPORT_TRACE output are
+-            # reported, so keep `default` warnings and debug on; otherwise a black
+-            # screen leaves nothing but renderloop chatter in launcher.log.
+-            # QML `console.log/info` (and QML runtime warnings) are logged under the
+-            # plain `qml` category, so `*=false` silences them as well: the
+-            # diagnostics below would never reach launcher.log without enabling that
+-            # category explicitly. `qt.qml.*` only covers its subcategories.
+-            # Silence verbose scene graph render loop frame chatter to prevent log explosion.
+-            QT_LOGGING_RULES = "*=false;default.warning=true;default.debug=true;qml.debug=true;qml.info=true;qml.warning=true;qml.critical=true;qt.qml.*=true;qt.qml.overloadresolution=false;qt.qml.gc.*=false;qt.qml.binding.*=false;qt.qml.diskcache.*=false;qt.qml.v4.*=false;qt.qpa.*=true;qt.waylandcompositor.*=true;qt.core.plugin.*=true";
++            # Keep QML/compositor warnings and errors in launcher.log while
++            # silencing per-frame Wayland backingstore/input chatter inherited
++            # by client apps (which otherwise bloats launcher.log by MBs/day).
++            QT_LOGGING_RULES = "*=false;default.warning=true;default.critical=true;qml.debug=true;qml.info=true;qml.warning=true;qml.critical=true;qt.qml.warning=true;qt.qml.critical=true;qt.qpa.warning=true;qt.qpa.critical=true;qt.waylandcompositor.warning=true;qt.waylandcompositor.critical=true;qt.qpa.wayland.backingstore=false;qt.qpa.wayland.input=false";
++          }
++          // lib.optionalAttrs config.mobile.hardware.watch.stage1-pause-debug.enable {
++            # Full plugin/import/HWC frame-present tracing for early bringup only.
++            QT_LOGGING_RULES = "*=false;default.warning=true;default.debug=true;qml.debug=true;qml.info=true;qml.warning=true;qml.critical=true;qt.qml.*=true;qt.qml.overloadresolution=false;qt.qml.gc.*=false;qt.qml.binding.*=false;qt.qml.diskcache.*=false;qt.qml.v4.*=false;qt.qpa.*=true;qt.qpa.wayland.backingstore=false;qt.qpa.wayland.input=false;qt.waylandcompositor.*=true;qt.core.plugin.*=true";
+             QT_DEBUG_PLUGINS = "1";
+-            # Log every QML import attempt (module, version, and the directory each
+-            # candidate was looked up in) plus the scene graph the renderer picked.
+-            # Both are runtime switches; a missing QML module shows up here as a
+-            # failing import line even before any component error is printed.
+             QML_IMPORT_TRACE = "1";
+             QPA_HWC_DEBUG = "1";
+             HYBRIS_HWC_DEBUG = "1";

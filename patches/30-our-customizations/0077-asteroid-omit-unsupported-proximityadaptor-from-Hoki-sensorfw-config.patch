@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 11:18:48 +1100
+Subject: [PATCH 10/13] asteroid: omit unsupported proximityadaptor from Hoki
+ sensorfw config
+
+---
+ examples/asteroid/asteroid-desktop.nix | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index a7e35dfb..b2a9104c 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -567,9 +567,16 @@ in
+       };
+ 
+       # Upstream sensorfw installs its configs into /etc/sensorfw and the Qt
+-      # Sensors type map into /etc/xdg/QtProject.
++      # Sensors type map into /etc/xdg/QtProject. Fossil Hoki has no proximity
++      # sensor in HAL (type 8), so omit proximityadaptor there to avoid startup errors.
+       environment.etc."sensorfw/primaryuse.conf".source =
+-        "${sensorfwPackage}/etc/sensorfw/primaryuse.conf";
++        if config.mobile.device.name == "fossil-hoki" then
++          pkgs.runCommand "hoki-sensorfw-primaryuse.conf" { } ''
++            ${pkgs.gnugrep}/bin/grep -v '^proximityadaptor[[:space:]]*=' \
++              "${sensorfwPackage}/etc/sensorfw/primaryuse.conf" > "$out"
++          ''
++        else
++          "${sensorfwPackage}/etc/sensorfw/primaryuse.conf";
+       environment.etc."sensorfw/sensord.conf.d".source = "${sensorfwPackage}/etc/sensorfw/sensord.conf.d";
+       environment.etc."xdg/QtProject/Sensors.conf".source =
+         "${pkgs.qt6.qtsensors}/etc/xdg/QtProject/Sensors.conf";

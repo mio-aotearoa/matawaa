@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 18:24:19 +1100
+Subject: [PATCH 1/1] fossil-hoki: drop duplicate Unit key and delay initial
+ seconddisplay sync
+
+---
+ devices/fossil-hoki/timepiece.nix | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/devices/fossil-hoki/timepiece.nix b/devices/fossil-hoki/timepiece.nix
+index e88e4b25..29866d5d 100644
+--- a/devices/fossil-hoki/timepiece.nix
++++ b/devices/fossil-hoki/timepiece.nix
+@@ -76,12 +76,12 @@ in
+         wantedBy = [ "timers.target" ];
+         timerConfig = {
+           # Suspend/resume discontinuities re-arm OnClockChange=true on every
+-          # ambient wake (~870x overnight); sync at boot, on timezone change,
+-          # and hourly instead.
+-          Unit = "asteroid-seconddisplay-sync-time.service";
++          # ambient wake (~870x overnight); sync after Android/BG Sidekick HAL
++          # finishes booting, on timezone change, and hourly instead. Upstream
++          # timer already sets Unit=.
+           OnClockChange = false;
+           OnTimezoneChange = true;
+-          OnBootSec = "30s";
++          OnBootSec = "90s";
+           OnCalendar = "hourly";
+         };
+       };

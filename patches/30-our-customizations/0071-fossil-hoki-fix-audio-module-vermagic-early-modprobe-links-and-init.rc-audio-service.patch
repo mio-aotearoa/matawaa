@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sat, 28 Nov 2026 23:18:19 +1100
+Subject: [PATCH 04/13] fossil-hoki: fix audio module vermagic, early modprobe
+ links, and init.rc audio service
+
+---
+ devices/fossil-hoki/android-init.nix  |  9 ++++++++-
+ devices/fossil-hoki/audio-modules.nix | 11 +++++++++++
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/devices/fossil-hoki/android-init.nix b/devices/fossil-hoki/android-init.nix
+index ca6c9df1..b6901848 100644
+--- a/devices/fossil-hoki/android-init.nix
++++ b/devices/fossil-hoki/android-init.nix
+@@ -36,7 +36,7 @@ let
+   # Matches AsteroidOS meta-skipjack, meta-koi, meta-narwhal, meta-pike, meta-ray.
+   patchedInitRc = pkgs.runCommand "init.rc" { } ''
+         ${pkgs.gnused}/bin/sed \
+-          -e '/start vndservicemanager/a \    start vendor.gralloc-2-0\n    start vendor.configstore-hal\n    start vendor.audio-hal-2-0' \
++          -e '/start vndservicemanager/a \    start vendor.gralloc-2-0\n    start vendor.configstore-hal' \
+           -e '/setprop sys.hwc.gpu_perf_mode 1/a \    setprop vendor.gralloc.enable_fb_ubwc 0\n    setprop vendor.gralloc.disable_ubwc 1' \
+           ${initRc} > $out
+         cat >> $out <<'EOF'
+@@ -137,6 +137,13 @@ in
+           ${pkgs.coreutils}/bin/ln -sfn "$target" "$link"
+         }
+ 
++        # Ensure /sbin/modprobe and /lib/modules point to the current system
++        # before init.rc runs `exec -- /sbin/modprobe -a audio_apr ...` (since
++        # android-init runs with DefaultDependencies=false ahead of tmpfiles).
++        ${pkgs.coreutils}/bin/mkdir -p /sbin /lib
++        ln_force ${pkgs.kmod}/bin/modprobe /sbin/modprobe
++        ln_force /run/current-system/kernel-modules/lib/modules /lib/modules
++
+         # Ensure Qualcomm bootdevice and platform by-name directories are real
+         # directories (never symlinks to /dev/disk/by-partlabel, which would
+         # cause ln_force to clobber /dev/disk/by-partlabel/* with self-symlinks).
+diff --git a/devices/fossil-hoki/audio-modules.nix b/devices/fossil-hoki/audio-modules.nix
+index 1b6ae55b..d448f41c 100644
+--- a/devices/fossil-hoki/audio-modules.nix
++++ b/devices/fossil-hoki/audio-modules.nix
+@@ -58,9 +58,20 @@ let
+       for p in ${lib.concatMapStringsSep " " (p: "${p}") kernel.patches}; do
+         patch -d kernel-src -p1 < "$p"
+       done
++      # Stable increments omit Makefile version hunks. Reuse the kernel's
++      # postPatch so vermagic matches the running kernel release (e.g. 4.14.216).
++      (
++        cd kernel-src
++        ${kernel.postPatch}
++      )
+       cp ${kernel.configfile} kernel-src/.config
+       make -C kernel-src ARCH=arm CROSS_COMPILE=${kernel.stdenv.cc.targetPrefix} CC=${kernel.stdenv.cc}/bin/${kernel.stdenv.cc.targetPrefix}cc HOSTCC=${pkgs.buildPackages.buildPackages.gcc}/bin/gcc olddefconfig
+       make -C kernel-src ARCH=arm CROSS_COMPILE=${kernel.stdenv.cc.targetPrefix} CC=${kernel.stdenv.cc}/bin/${kernel.stdenv.cc.targetPrefix}cc HOSTCC=${pkgs.buildPackages.buildPackages.gcc}/bin/gcc modules_prepare
++      audio_kernel_release=$(make -s -C kernel-src ARCH=arm kernelrelease)
++      if [ "$audio_kernel_release" != "${kernel.modDirVersion}" ]; then
++        echo "Audio module build tree release $audio_kernel_release does not match ${kernel.modDirVersion}" >&2
++        exit 1
++      fi
+ 
+       mkdir -p kernel-build-artifacts/usr/include/linux kernel-build-artifacts/scripts
+       ${pkgs.buildPackages.buildPackages.gcc}/bin/gcc -std=gnu11 kernel-src/scripts/unifdef.c -o kernel-build-artifacts/scripts/unifdef

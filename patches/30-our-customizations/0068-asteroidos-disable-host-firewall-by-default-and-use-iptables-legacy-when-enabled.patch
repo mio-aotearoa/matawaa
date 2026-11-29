@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 18:20:03 +1100
+Subject: [PATCH 01/13] asteroidos: disable host firewall by default and use
+ iptables-legacy when enabled
+
+---
+ devices/families/asteroidos.nix | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/devices/families/asteroidos.nix b/devices/families/asteroidos.nix
+index 68998881..4ba4eebe 100644
+--- a/devices/families/asteroidos.nix
++++ b/devices/families/asteroidos.nix
+@@ -298,7 +298,18 @@ in
+   # when the user switches to SSH Mode (developer_mode).
+   systemd.services.sshd.wantedBy = mkIf (!stage2SshCfg.enable && !alwaysOnUsbCfg.enable) (lib.mkForce [ ]);
+ 
+-  networking.firewall.enable = mkIf debugNetwork (mkDefault false);
++  # Upstream AsteroidOS does not run a host iptables firewall, and NixOS's
++  # default firewall blocks usb-moded's dynamic udhcpd/SSH gadget on usb0 as
++  # well as failing with xtables-nft on legacy 4.9/4.14 vendor kernels.
++  # Disable it by default; if explicitly enabled by a user, fall back to
++  # iptables-legacy on pre-modern kernels and trust USB gadget interfaces.
++  networking.firewall.enable = mkDefault false;
++  networking.nftables.enable = mkIf (kernelMode != "modern") (mkDefault false);
++  networking.firewall.package = mkIf (kernelMode != "modern") (mkDefault pkgs.iptables-legacy);
++  networking.firewall.trustedInterfaces = [
++    "usb0"
++    "rndis0"
++  ];
+ 
+   # ConnMan otherwise claims the gadget as a tethering device and brings it
+   # down after the static debug addresses have been configured.

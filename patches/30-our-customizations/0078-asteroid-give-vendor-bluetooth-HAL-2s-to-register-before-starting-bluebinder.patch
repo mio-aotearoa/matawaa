@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 29 Nov 2026 11:19:36 +1100
+Subject: [PATCH 11/13] asteroid: give vendor bluetooth HAL 2s to register
+ before starting bluebinder
+
+---
+ examples/asteroid/asteroid-desktop.nix | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index b2a9104c..6ec98602 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -642,7 +642,12 @@ in
+         before = [ "bluetooth.service" ];
+         serviceConfig = {
+           Type = "notify";
+-          ExecStartPre = "-${pkgs.asteroid.bluebinder}/libexec/bluebinder_wait.sh";
++          # bluebinder_wait.sh returns as soon as init forks vendor.bluetooth-1-0,
++          # ~1s before IBluetoothHci/default registers with hwservicemanager.
++          ExecStartPre = [
++            "-${pkgs.asteroid.bluebinder}/libexec/bluebinder_wait.sh"
++            "${pkgs.coreutils}/bin/sleep 2"
++          ];
+           ExecStart = "${pkgs.asteroid.bluebinder}/sbin/bluebinder";
+           # The vendor property ro.vendor.bt.bdaddr_path points at
+           # /mnt/vendor/persist/bdaddr.ini, which hoki does not have; the
