@@ -200,3 +200,33 @@ again produced a logged NTP adjustment and `TimeserverSynced=true`. The
 on-disk `TimeUpdates=auto` setting was flushed to storage. Persistence on a
 subsequent boot remains unverified. The last shutdown journal reached
 systemd's final reboot phase and contained no recursive fault.
+
+## Generation 52 current boot findings (2026-11-29)
+
+Collected over Wi-Fi at about 21:52 AEDT after two hours of uptime. Wi-Fi
+and Bluetooth services were active with zero restarts. ConnMan reported
+`TimeserverSynced=true`, and systemd listed no failed system units.
+
+- [ ] **Suspend and battery.** `suspend_stats` recorded 88 successful
+  suspends and nine failures, including three freeze failures and six
+  device suspend failures. The journal names WCNSS Wi-Fi three times
+  (error `-1`) and `alarmtimer` three times (error `-16`). Several
+  deep-suspend cycles ended in wakes roughly one minute apart. Capture
+  wake sources and battery discharge during an undocked idle interval
+  to determine the impact.
+- [ ] **Audio DSP errors.** ALSA registered `sdm429w-snd-card` after
+  initial deferred probes. The journal recorded 26 `ADSP_EFAILED`
+  responses to Q6ASM opcode `0x10bcd`, including after boot. Test
+  speaker playback and notification sounds to identify any affected
+  audio path.
+- [ ] **Wi-Fi Settings navigation.** QML rejected `depth` and `pop`
+  during creation of `WiFiPage` and `WiFiConnectionDialog`. The watch
+  remained reachable over Wi-Fi. Verify page navigation and connection
+  dialog dismissal in Settings.
+- [ ] **Heart-rate samples.** SensorFW repeatedly logged
+  `No initial data for heart rate monitor`. The watch was docked
+  when inspected. Check whether an on-wrist reading produces samples.
+
+The current boot showed no recurrence of the partition symlink loop,
+launcher startup timeout, or kernel module allocation failures. The prior
+reboot hang remains open.
