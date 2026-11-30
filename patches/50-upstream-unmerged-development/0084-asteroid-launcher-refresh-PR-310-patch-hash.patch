@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Tue, 1 Dec 2026 00:10:31 +1100
+Subject: [PATCH] asteroid-launcher: refresh the PR 310 patch hash
+
+---
+ overlay/asteroidos/asteroid-launcher/default.nix | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
+index e5f7fc00..36380741 100644
+--- a/overlay/asteroidos/asteroid-launcher/default.nix
++++ b/overlay/asteroidos/asteroid-launcher/default.nix
+@@ -74,7 +74,7 @@ stdenv.mkDerivation {
+     # Upstream PR: https://github.com/AsteroidOS/asteroid-launcher/pull/310
+     (fetchpatch {
+       url = "https://github.com/AsteroidOS/asteroid-launcher/pull/310.patch";
+-      hash = "sha256-zFU7CbI4YqPSDWirkhUW5wxYwYLi0rft2AxwJ7TGqMg=";
++      hash = "sha256-x4QE1eq+Bs21JrBRdqj5Q812c77/KsVPWOF3mfUx+WY=";
+     })
+     # App-branded notification preview and view improvements
+     # Upstream PR: https://github.com/AsteroidOS/asteroid-launcher/pull/308
