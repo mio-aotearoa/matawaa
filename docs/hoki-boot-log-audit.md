@@ -237,7 +237,11 @@ The recorder acquired an MCE `BlockSuspend` lock at 00:22:56 on
 December 1 and held it until the shutdown at 09:07:24. The journal
 contains no deep-suspend entries in that boot. DSME began battery-empty
 shutdown at 09:06, restarted repeatedly, and hit its reboot limit.
-There was no saved December 1 sleep record.
+The watch retained 51 heart-rate records (21 distinct readings), 17
+step-counter records, and 53 records in each barometer log during that
+boot. Their timestamps were in order. No December 1 sleep result was
+saved. The current sleep status file describes the following night's
+session, so it cannot establish accelerometer coverage for this boot.
 
 The recorder now leaves the watch free to suspend and measures the
 no-sample timeout in awake time. Analysis still accounts for missing
