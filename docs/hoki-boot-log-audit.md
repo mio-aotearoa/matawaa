@@ -230,3 +230,23 @@ and Bluetooth services were active with zero restarts. ConnMan reported
 The current boot showed no recurrence of the partition symlink loop,
 launcher startup timeout, or kernel module allocation failures. The prior
 reboot hang remains open.
+
+## Generation 53 overnight drain and charger Wi-Fi (December 1–2)
+
+The recorder acquired an MCE `BlockSuspend` lock at 00:22:56 on
+December 1 and held it until the shutdown at 09:07:24. The journal
+contains no deep-suspend entries in that boot. DSME began battery-empty
+shutdown at 09:06, restarted repeatedly, and hit its reboot limit.
+There was no saved December 1 sleep record.
+
+The recorder now leaves the watch free to suspend and measures the
+no-sample timeout in awake time. Analysis still accounts for missing
+samples. Overnight coverage depends on which samples the Hoki sensor
+backend delivers across suspend.
+
+On the subsequent charging boot, Wi-Fi was unblocked at 11:44 on
+December 1, but the first logged association attempt came after an
+off/on radio transition at 14:14 the next day. The charger policy now
+requests one delayed ConnMan scan when Wi-Fi is powered and disconnected.
+This gives ConnMan another opportunity to discover and auto-connect to
+a saved network without cycling the radio or retrying indefinitely.
