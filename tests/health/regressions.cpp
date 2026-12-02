@@ -94,6 +94,34 @@ int main(int argc, char **argv)
     settings.sync();
     CHECK(legacy == loader.getSleepSummary(day).toMap());
 
+    // A checkpoint survives a recorder restart and never overrides a finalized minute.
+    {
+        const QDate recoveryDay = day.addDays(1);
+        const qint64 start = QDateTime(recoveryDay, QTime(1, 0)).toSecsSinceEpoch();
+        const QString path = fileNameForDate(recoveryDay, "sleepMonitor");
+        QFile checkpoint(path + "." + QString::number(start) + ".partial");
+        CHECK(checkpoint.open(QIODevice::WriteOnly));
+        QTextStream(&checkpoint) << start << ":1\n" << start + 120 << ":1\n";
+        checkpoint.close();
+
+        SleepDataLoader restarted;
+        auto summary = restarted.getLatestRecordingSummary().toMap();
+        CHECK(summary["isPartial"].toBool());
+        CHECK(summary["sleepMinutes"].toInt() == 2);
+        CHECK(summary["awakeMinutes"].toInt() == 0);
+
+        QFile finalLog(path);
+        CHECK(finalLog.open(QIODevice::WriteOnly));
+        QTextStream(&finalLog) << start << ":0\n" << start + 120 << ":1\n";
+        finalLog.close();
+        summary = restarted.getSleepSummary(recoveryDay).toMap();
+        CHECK(!summary["isPartial"].toBool());
+        CHECK(summary["sleepMinutes"].toInt() == 1);
+        CHECK(summary["awakeMinutes"].toInt() == 1);
+        CHECK(checkpoint.remove());
+        CHECK(finalLog.remove());
+    }
+
     // Awake observations at the edges are outside the estimated sleep times,
     // and duplicate per-minute timestamps are deduplicated (no double-counting).
     {

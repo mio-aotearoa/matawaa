@@ -23,6 +23,7 @@
   - Aggregates triaxial readings into 5 s wrist-elevation angle epochs (`angle_z = atan2(mean_z, sqrt(mean_x^2 + mean_y^2)) * 180 / pi`).
   - Detects Sustained Inactivity Bouts (SIB: `< 5°` range over 5 min) and the HDCZA Sleep Period Time (SPT) window (symmetric 5-min rolling median of `|diff(angle_z)|`, 10th percentile × 15 clamped to `[0.13, 0.50]`, blocks `> 30 min`, gaps `< 60 min`, longest block).
   - Outputs and deduplicates per-minute Sleep (`1` → `ActivityKind.SLEEP_ANY` / Health Connect `STAGE_TYPE_SLEEPING`) vs. Awake (`0` → `ActivityKind.AWAKE_SLEEP` / `STAGE_TYPE_AWAKE`) records inside the SPT window when at least nine of twelve epochs are valid (omitting lower-coverage minutes from totals) on both write (`sleepMonitor.cpp`) and read (`sleepDataLoader.cpp`). Syncs run-length-encoded `sleepSegments` for yesterday and today to Gadgetbridge.
+  - Every 15 minutes, a session with enough motion data saves an atomic checkpoint of its provisional timeline. Health labels recovered estimates as partial and gives finalized records priority for overlapping minutes. Partial estimates stay on the watch and are excluded from companion sync.
   - Legacy 4-field `sleepMonitor/*.log` files remain readable via `getDataForDate()` (`legacy=true`) and are excluded from sleep totals.
 
 ### Menstrual Cycle Tracking (`PeriodDataLoader`)
