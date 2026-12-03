@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Thu, 3 Dec 2026 17:28:50 +1100
+Subject: [PATCH 1/1] nixpkgs: expose native vapigen when cross compiling
+ minimal IBus
+
+---
+ .../0003-ibus-cross-vapigen.patch               | 17 +++++++++++++++++
+ pkgs.nix                                        |  1 +
+ 2 files changed, 18 insertions(+)
+ create mode 100644 overlay/nixpkgs-patches/0003-ibus-cross-vapigen.patch
+
+diff --git a/overlay/nixpkgs-patches/0003-ibus-cross-vapigen.patch b/overlay/nixpkgs-patches/0003-ibus-cross-vapigen.patch
+new file mode 100644
+index 00000000..bd12300d
+--- /dev/null
++++ b/overlay/nixpkgs-patches/0003-ibus-cross-vapigen.patch
+@@ -0,0 +1,17 @@
++--- a/pkgs/by-name/ib/ibus/package.nix
+++++ b/pkgs/by-name/ib/ibus/package.nix
++@@ -124,6 +124,14 @@
++ 
++   preAutoreconf = "touch ChangeLog";
++ 
+++  preConfigure = lib.optionalString (libOnly && stdenv.buildPlatform != stdenv.hostPlatform) ''
+++    # vapigen runs on the build machine. Expose only its metadata to the
+++    # host pkg-config, keeping native libraries out of the cross build.
+++    mkdir -p build-vapigen
+++    ln -s ${lib.getDev buildPackages.vala}/lib/pkgconfig/vapigen.pc build-vapigen/
+++    export PKG_CONFIG_PATH="$PWD/build-vapigen''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+++  '';
+++
++   configureFlags = [
++     # The `AX_PROG_{CC,CXX}_FOR_BUILD` autoconf macros can pick up unwrapped GCC binaries,
++     # so we set `{CC,CXX}_FOR_BUILD` to override that behavior.
+diff --git a/pkgs.nix b/pkgs.nix
+index f89c05fe..5c12fd27 100644
+--- a/pkgs.nix
++++ b/pkgs.nix
+@@ -22,6 +22,7 @@ let
+     patches = [
+       ./overlay/nixpkgs-patches/0001-qt6-cross-host-leak.patch
+       ./overlay/nixpkgs-patches/0002-vendor-openapv-compat-patch.patch
++      ./overlay/nixpkgs-patches/0003-ibus-cross-vapigen.patch
+     ];
+   };
+ in

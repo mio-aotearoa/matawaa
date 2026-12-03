@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Thu, 3 Dec 2026 16:34:38 +1100
+Subject: [PATCH 1/1] npins: update nixpkgs-unstable
+
+---
+ npins/sources.json | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/npins/sources.json b/npins/sources.json
+index d5239aeb..6f7718e5 100644
+--- a/npins/sources.json
++++ b/npins/sources.json
+@@ -9,9 +9,9 @@
+       },
+       "branch": "nixpkgs-unstable",
+       "submodules": false,
+-      "revision": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+-      "url": "https://github.com/NixOS/nixpkgs/archive/619c39f6eac5d1ed6b8f073a9414baf7034b2356.tar.gz",
+-      "hash": "sha256-oa2P5WZer1A4wuhatl92JyHHEjrrOdIyuvTuI5LUi9Q="
++      "revision": "478c8314389ef60a6286b825d8ab363ab62f73bd",
++      "url": "https://github.com/NixOS/nixpkgs/archive/478c8314389ef60a6286b825d8ab363ab62f73bd.tar.gz",
++      "hash": "sha256-5srci57zsJ5GoJXaLjCpxTUI/D8FJTt+uDCcC4gMcC0="
+     }
+   },
+   "version": 8
