@@ -1,0 +1,655 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 6 Dec 2026 13:16:30 +1100
+Subject: [PATCH 1/1] asteroid: align nightly pins, drop merged launcher PRs
+ 308/312, and rebase sensorlogd
+
+- Bump asteroid-launcher to 09d275c (merges PRs #308 and #312 plus startup
+  notification fix), drop the two merged fetchpatch entries, and refresh
+  first-run-wrist, qml-boot-diagnostics, and ambient-wallclock-minute
+  patches to apply with zero fuzz.
+- Bump asteroid-settings to 1ff3d88 (language spinner fix and translations).
+- Bump asteroid-sensorlogd to 41be821 (upstream step-counter rollover, boot
+  offset reset, counter-restart rebase, and todayTotal notifications) and
+  rebase sensorlogd-sleep-monitor.patch cleanly on top.
+- Bump asteroid-health (c85390f), unofficial-watchfaces (2556cfe), beatfork
+  (45ce35f), docking-bay (efd7d73), rag (6a792d2), and touchdown (660a26f).
+- Remove orphaned keepalive/patches/0001 and 0002 (already sourced from
+  metaAsteroidSrc).
+---
+ overlay/asteroidos/apps/default.nix           |   4 +-
+ .../ambient-wallclock-minute.patch            |  25 +---
+ .../asteroidos/asteroid-launcher/default.nix  |  16 +--
+ .../asteroid-launcher/first-run-wrist.patch   |  22 +--
+ .../qml-boot-diagnostics.patch                |  73 +++++-----
+ overlay/asteroidos/community-apps/default.nix |  28 ++--
+ .../sensorlogd-sleep-monitor.patch            | 126 +++++++++---------
+ .../patches/0001-Disable-tests.patch          |  23 ----
+ .../keepalive/patches/0002-Fix-build.patch    |  23 ----
+ 9 files changed, 136 insertions(+), 204 deletions(-)
+ delete mode 100644 overlay/asteroidos/keepalive/patches/0001-Disable-tests.patch
+ delete mode 100644 overlay/asteroidos/keepalive/patches/0002-Fix-build.patch
+
+diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix
+index e3907220..38d13db4 100644
+--- a/overlay/asteroidos/apps/default.nix
++++ b/overlay/asteroidos/apps/default.nix
+@@ -44,8 +44,8 @@
+       ./settings-bluetooth-labels.patch
+       ./settings-power-wifi-policy.patch
+     ];
+-    rev = "04c6841b45bdd0778a60f89c2932e925cf31265b";
+-    hash = "sha256-uRfXsA+AiLir0w1BNwJbBk/JD2v1J7sMg6RVYw7Jm1s=";
++    rev = "1ff3d88eceb2dead34778b1f06d76de24f19cc53";
++    hash = "sha256-EtgaVRXRrYqOUKRLuXI3ZggW1A7VRFaN/VJUF3KF98U=";
+     postPatch = ''
+       # Restore engineering English for the connect-failure StatusPage.
+       substituteInPlace src/qml/WiFiConnectionDialog.qml \
+diff --git a/overlay/asteroidos/asteroid-launcher/ambient-wallclock-minute.patch b/overlay/asteroidos/asteroid-launcher/ambient-wallclock-minute.patch
+index 3715c63f..9d7cc242 100644
+--- a/overlay/asteroidos/asteroid-launcher/ambient-wallclock-minute.patch
++++ b/overlay/asteroidos/asteroid-launcher/ambient-wallclock-minute.patch
+@@ -1,6 +1,9 @@
++diff --git a/src/qml/MainScreen.qml b/src/qml/MainScreen.qml
++index 292fb83..cdb62de 100644
+ --- a/src/qml/MainScreen.qml
+ +++ b/src/qml/MainScreen.qml
+-@@ -198,7 +198,9 @@ Item {
++@@ -200,8 +200,10 @@ Item {
++ 
+      WallClock {
+          id: wallClock
+ -        enabled: desktop.visible
+@@ -12,8 +15,7 @@
+      }
+  
+      MceChargerType {
+-@@ -214,7 +216,10 @@ Item {
+-     Timer {
++@@ -218,7 +220,10 @@ Item {
+          id: wallClockAmbientTimeout
+          interval: 200
+          repeat: false
+@@ -25,20 +27,3 @@
+      }
+  
+      LauncherModel {
+-@@ -230,7 +235,7 @@ Item {
+-         target: Lipstick.compositor
+-         function onDisplayAboutToBeOn() {
+-             wallClockAmbientTimeout.stop()
+--            wallClock.enabled = true
+-+            wallClock.enabled = !displayAmbient
+-         }
+-         function onDisplayAboutToBeOff() { wallClock.enabled = false }
+-         function onDisplayOn() {
+-@@ -254,6 +259,7 @@ Item {
+-                 leftIndicator.anchors.verticalCenterOffset = (Math.random() - 0.5) * 4 * leftIndicator.finWidth
+-             }
+-             // Give watchface some time to update, then go back to deep sleep.
+-+            wallClock.enabled = true
+-             wallClockAmbientTimeout.start();
+-         }
+-     }
+diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
+index a5610387..3a5ac296 100644
+--- a/overlay/asteroidos/asteroid-launcher/default.nix
++++ b/overlay/asteroidos/asteroid-launcher/default.nix
+@@ -33,8 +33,8 @@ stdenv.mkDerivation {
+   src = fetchFromGitHub {
+     owner = "AsteroidOS";
+     repo = "asteroid-launcher";
+-    rev = "30c4f3b0661464d485159ffe2757a7604ce1b488";
+-    hash = "sha256-lgHA5ZMa3B5eL7wbDjTEr4pj2ocUfwJOST6uLsgFOhc=";
++    rev = "09d275c8889baf72556e98822cd8074d15dc029b";
++    hash = "sha256-e+rgPTFQnGqE0vCDDSF4VmJAgFiQ/SP8JVGHquJdxdU=";
+   };
+ 
+   strictDeps = true;
+@@ -76,18 +76,6 @@ stdenv.mkDerivation {
+       url = "https://github.com/AsteroidOS/asteroid-launcher/pull/310.patch";
+       hash = "sha256-9zvtNuw6hhKzdBnL+INVxqKMaCjPzL2M8XDgP5qHles=";
+     })
+-    # App-branded notification preview and view improvements
+-    # Upstream PR: https://github.com/AsteroidOS/asteroid-launcher/pull/308
+-    (fetchpatch {
+-      url = "https://github.com/AsteroidOS/asteroid-launcher/pull/308.diff";
+-      hash = "sha256-QzBzGPIk9khM8Q5b7ZHMhxd/TVI6UrDIthZMzn7el1I=";
+-    })
+-    # Simplify and fix language spinner in FirstRunConfig
+-    # Upstream PR: https://github.com/AsteroidOS/asteroid-launcher/pull/312
+-    (fetchpatch {
+-      url = "https://github.com/AsteroidOS/asteroid-launcher/pull/312.patch";
+-      hash = "sha256-/Cpfn3QonXG/kea1hXEuSkSkXxKLb9yRmBJHr/n71kY=";
+-    })
+     # Remove OpacityMask dependency from the 400ms initial splash animation
+     ./splash-no-opacitymask.patch
+     # Proactively show and activate compositor window on startup (matching upstream AsteroidOS DisplayOn)
+diff --git a/overlay/asteroidos/asteroid-launcher/first-run-wrist.patch b/overlay/asteroidos/asteroid-launcher/first-run-wrist.patch
+index 6d2b5920..097c8074 100644
+--- a/overlay/asteroidos/asteroid-launcher/first-run-wrist.patch
++++ b/overlay/asteroidos/asteroid-launcher/first-run-wrist.patch
+@@ -1,9 +1,11 @@
+ Ask for the wearing wrist after language selection on first run.
+ Uses the same persistent angle as launcher #314 and settings #153.
+ 
++diff --git a/src/qml/firstrun/FirstRunConfig.qml b/src/qml/firstrun/FirstRunConfig.qml
++index 9ebcdff..c38aa15 100644
+ --- a/src/qml/firstrun/FirstRunConfig.qml
+ +++ b/src/qml/firstrun/FirstRunConfig.qml
+-@@ -54,6 +54,7 @@
++@@ -54,6 +54,7 @@ FlatMesh {
+  
+      states: [
+          State { name: "LANGUAGE" },
+@@ -11,12 +13,10 @@ Uses the same persistent angle as launcher #314 and settings #153.
+          State { name: "TIMEZONE_REGION" },
+          State { name: "TIMEZONE_CITY" },
+          State { name: "TIME" },
+-@@ -84,6 +85,25 @@
+-                 }
+-             }
++@@ -122,6 +123,25 @@ FlatMesh {
+          }
+-+    }
+-+
++     }
++ 
+ +    ConfigurationValue {
+ +        id: displayRotation
+ +        key: "/desktop/asteroid/display-rotation"
+@@ -34,10 +34,12 @@ Uses the same persistent angle as launcher #314 and settings #153.
+ +        model: [qsTr("Left wrist"), qsTr("Right wrist")]
+ +        currentIndex: displayRotation.value === 180 ? 1 : 0
+ +        delegate: SpinnerDelegate { text: modelData }
+-     }
+- 
+-     DateTimeSettings { id: dtSettings }
+-@@ -280,9 +300,13 @@
+++    }
+++
++     Row {
++         id: dateSelector
++         anchors.left: parent.left
++@@ -269,9 +289,13 @@ FlatMesh {
+                      var locale = langSettings.locale(langLV.currentIndex)
+                      langSettings.setSystemLocale(locale, LanguageModel.UpdateWithoutReboot)
+                      
+diff --git a/overlay/asteroidos/asteroid-launcher/qml-boot-diagnostics.patch b/overlay/asteroidos/asteroid-launcher/qml-boot-diagnostics.patch
+index 7720139e..172231bd 100644
+--- a/overlay/asteroidos/asteroid-launcher/qml-boot-diagnostics.patch
++++ b/overlay/asteroidos/asteroid-launcher/qml-boot-diagnostics.patch
+@@ -5,38 +5,11 @@
+ # loader only reports that through the default logging category. These lines
+ # make the three stages observable in launcher.log: the compositor root and its
+ # scene size, the home screen Loader, and the watchface Loader.
+---- a/src/qml/compositor/compositor.qml
+-+++ b/src/qml/compositor/compositor.qml
+-@@ -44,6 +44,10 @@
+-     height: Dims.h(100)
+-     rotation: Screen.angleBetween(Screen.primaryScreen, Lipstick.compositor.screenOrientation)
+- 
+-+    Component.onCompleted: console.info("compositor: scene root", width, "x", height,
+-+                                        "round screen:", DeviceSpecs.hasRoundScreen,
+-+                                        "orientation:", rotation)
+-+
+-     // The home screen is a persistent item at the bottom of the z-stack, not
+-     // an in-process "window". Its z follows MainScreen's own z (raised while
+-     // the splash is up) so it can sit above running apps when needed.
+-@@ -57,6 +61,15 @@
+-             anchors.fill: parent
+-             source: "MainScreen.qml"
+-             onLoaded: item.aboutToOpen = Qt.binding(function() { return !comp.homeActive && !appLayer.ready })
+-+
+-+            // A failing Loader leaves the scene empty and the screen black with
+-+            // no further trace, so name the stage that failed.
+-+            onStatusChanged: {
+-+                if (status === Loader.Ready)
+-+                    console.info("compositor: home screen loaded,", width, "x", height)
+-+                else if (status === Loader.Error)
+-+                    console.warn("compositor: home screen failed to load (see the QML error above)")
+-+            }
+-         }
+-     }
+- 
++diff --git a/src/qml/MainScreen.qml b/src/qml/MainScreen.qml
++index 78a97ab..292fb83 100644
+ --- a/src/qml/MainScreen.qml
+ +++ b/src/qml/MainScreen.qml
+-@@ -113,6 +113,9 @@
++@@ -113,6 +113,9 @@ Item {
+          lipstickSettings.lockScreen(true)
+          if(firstRun.isFirstRun())
+              firstRunComponent.createObject(desktop)
+@@ -46,7 +19,7 @@
+      }
+  
+      Splash {
+-@@ -387,6 +390,14 @@
++@@ -387,6 +390,14 @@ Item {
+                  anchors.fill: parent
+                  source: watchfaceNightstandSource.value
+                  Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
+@@ -61,7 +34,7 @@
+              }
+              Loader {
+                  id: watchfaceLoader
+-@@ -396,6 +407,17 @@
++@@ -396,6 +407,17 @@ Item {
+                  anchors.fill: parent
+                  source: watchFaceSource.value
+  
+@@ -79,7 +52,7 @@
+                  // Reinstantiate to re-read the source from disk. Toggling the
+                  // Loader instead of rewriting the dconf-backed watchFaceSource
+                  // avoids a cross-process write that can clobber a concurrent
+-@@ -433,6 +455,12 @@
++@@ -433,6 +455,12 @@ Item {
+              onStatusChanged: {
+                  if (appLauncher.status == Loader.Ready) {
+                      Desktop.appLauncher = appLauncher.item
+@@ -92,7 +65,7 @@
+                  }
+              }
+          }
+-@@ -528,6 +556,15 @@
++@@ -528,6 +556,15 @@ Item {
+          Loader {
+              id: wallpaperLoader
+              anchors.fill: parent
+@@ -107,3 +80,35 @@
+ +            }
+          }
+      }
++ 
++diff --git a/src/qml/compositor/compositor.qml b/src/qml/compositor/compositor.qml
++index a0abe3b..4b634df 100644
++--- a/src/qml/compositor/compositor.qml
+++++ b/src/qml/compositor/compositor.qml
++@@ -70,6 +70,10 @@ Item {
++         RotationAnimation { duration: 150; easing.type: Easing.OutQuad; direction: RotationAnimation.Shortest }
++     }
++ 
+++    Component.onCompleted: console.info("compositor: scene root", width, "x", height,
+++                                        "round screen:", DeviceSpecs.hasRoundScreen,
+++                                        "orientation:", rotation)
+++
++     // The home screen is a persistent item at the bottom of the z-stack, not
++     // an in-process "window". Its z follows MainScreen's own z (raised while
++     // the splash is up) so it can sit above running apps when needed.
++@@ -83,6 +87,15 @@ Item {
++             anchors.fill: parent
++             source: "MainScreen.qml"
++             onLoaded: item.aboutToOpen = Qt.binding(function() { return !comp.homeActive && !appLayer.ready })
+++
+++            // A failing Loader leaves the scene empty and the screen black with
+++            // no further trace, so name the stage that failed.
+++            onStatusChanged: {
+++                if (status === Loader.Ready)
+++                    console.info("compositor: home screen loaded,", width, "x", height)
+++                else if (status === Loader.Error)
+++                    console.warn("compositor: home screen failed to load (see the QML error above)")
+++            }
++         }
++     }
++ 
+diff --git a/overlay/asteroidos/community-apps/default.nix b/overlay/asteroidos/community-apps/default.nix
+index a4f20afe..ab571403 100644
+--- a/overlay/asteroidos/community-apps/default.nix
++++ b/overlay/asteroidos/community-apps/default.nix
+@@ -26,8 +26,8 @@ rec {
+     src = fetchFromGitHub {
+       owner = "AsteroidOS";
+       repo = "unofficial-watchfaces";
+-      rev = "7d1d2673922c1e6a8d8d0650032795ee2bd19683";
+-      hash = "sha256-Spw+POop1hBkOF/YsKo534RgDn/zXUXi2wcO5q/y8hA=";
++      rev = "2556cfec0133f669d9e0f695340becaaf21f9912";
++      hash = "sha256-7kA+zBnZxZlemq7jDXW/o+gKoDXYZyDhYd6/C4l4yKo=";
+     };
+ 
+     installPhase = ''
+@@ -74,8 +74,8 @@ rec {
+   sensorlogd = mkAsteroidApp {
+     name = "sensorlogd";
+     desc = "Background sensor logging daemon and QML plugin for health metrics on AsteroidOS";
+-    rev = "bdc9f0bb0fd6ef39f08fb01697d95cb2b98c86b6";
+-    hash = "sha256-MQclAo5GOxRDbieuz21GCRvpfnWuWj+TTFijSR6qZdE=";
++    rev = "41be821b9a0221a67b6c114a63df8586195fe94b";
++    hash = "sha256-xIKfyJ++UZjaSH4O5Iqp8c8BD9eFx8VyKkYJ7XEaqUw=";
+     patches = [
+       ./sensorlogd-sleep-monitor.patch
+     ];
+@@ -127,8 +127,8 @@ rec {
+   health = mkAsteroidApp {
+     name = "health";
+     desc = "Step counter, heart rate monitor, and wellness tracker for AsteroidOS";
+-    rev = "3e78747b68d3867608a3d8e2c24463839039d235";
+-    hash = "sha256-Su5tQgYiAyUwPx//ixUSvYhfr31ANWd2eK+me2RVAzk=";
++    rev = "c85390fb9dd643f9b58e73bf698833ed7727b89f";
++    hash = "sha256-eI7d2+Mu+ayh2TQvO7Gzl6lIw8yLAm7h8EZtTRLwaM4=";
+     patches = [
+       ./health-sleep-monitor.patch
+     ];
+@@ -201,8 +201,8 @@ rec {
+     owner = "moWerk";
+     repo = "asteroid-beatfork";
+     desc = "Metronome and chromatic tuning fork app for smartwatches";
+-    rev = "e3fbc5dd6da40868e0f338c9a0d3f6e877afca25";
+-    hash = "sha256-oh42F7U5lxtj+IWIg4c8o91sAKJL6vl1AbHGjh0ulug=";
++    rev = "45ce35fb1b7c2f542d47c4c61455fbd8745805c5";
++    hash = "sha256-e1Nbx75P8djGfTPDWY2R9ATwBN56eHi2JTd97HtW0SE=";
+     patches = [
+       ./beatfork-tack-improvements.patch
+     ];
+@@ -242,8 +242,8 @@ rec {
+     src = fetchFromGitHub {
+       owner = "moWerk";
+       repo = "asteroid-docking-bay";
+-      rev = "0c4659a3d5328fb618e23bbd29914be083075136";
+-      hash = "sha256-n+RFHDA5HtKA2nYeECbvvpKP/GNsJuE2fmygIWY3PC8=";
++      rev = "efd7d7383135b013fa5f4462e8587ddbd6698888";
++      hash = "sha256-pMDD8zNXSeOaX/xOLEvozfVMd50lSDeqNrV/nNQil+w=";
+     };
+ 
+     postPatch = ''
+@@ -383,8 +383,8 @@ rec {
+     src = fetchFromGitHub {
+       owner = "moWerk";
+       repo = "asteroid-rag";
+-      rev = "978b4c592d621767f8135158616230b6c75264d8";
+-      hash = "sha256-DW/q6YyxsWVhwwZKoZi4/UlU8u682cxaEzsonxIzLyc=";
++      rev = "6a792d23f37c1c4fb953bbbb2b439d68c62dc145";
++      hash = "sha256-hFQtLJz9z0wMW3LOdXtpifIA1mypdhXhPrHnk6pEBts=";
+     };
+ 
+     dontBuild = true;
+@@ -427,8 +427,8 @@ rec {
+     name = "touchdown";
+     owner = "moWerk";
+     desc = "Lunar lander retro thruster landing game for smartwatches";
+-    rev = "52fcb8ee61edd890089d517cf2f580c992c12a52";
+-    hash = "sha256-l9WczouaGoTCmEY/BYZl0lKlvoxMgZVVk8JwLplOMkw=";
++    rev = "660a26f3bd06846766c0114357c06fa195081c6c";
++    hash = "sha256-Y24nA9Iqh+iUl/WGY+ltcWvfUwLoPPrMWe4fx0Uwh8A=";
+     extraBuildInputs = [
+       qt6.qtsensors
+     ];
+diff --git a/overlay/asteroidos/community-apps/sensorlogd-sleep-monitor.patch b/overlay/asteroidos/community-apps/sensorlogd-sleep-monitor.patch
+index fe611c95..4a5b23cc 100644
+--- a/overlay/asteroidos/community-apps/sensorlogd-sleep-monitor.patch
++++ b/overlay/asteroidos/community-apps/sensorlogd-sleep-monitor.patch
+@@ -1,16 +1,3 @@
+-diff --git a/common.cpp b/common.cpp
+-index 71524dc..e9f8f26 100644
+---- a/common.cpp
+-+++ b/common.cpp
+-@@ -34,7 +34,7 @@ void fileAddRecord(QString sensorPrefix, QString logdata, QDateTime recordTime)
+-     }
+-     file.seek(file.size());
+-     QTextStream out(&file);
+--    out << QString::number(recordTime.currentSecsSinceEpoch()) + ":" + logdata + "\n";
+-+    out << QString::number(recordTime.toSecsSinceEpoch()) + ":" + logdata + "\n";
+-     file.close();
+- }
+- 
+ diff --git a/common.h b/common.h
+ index 52c095a..53242c3 100644
+ --- a/common.h
+@@ -57,7 +44,7 @@ index 432122b..b38bc99 100644
+  install(
+      FILES systemd/asteroid-sensorlogd.service
+ diff --git a/daemon/logger.cpp b/daemon/logger.cpp
+-index e9fefdb..f90bbba 100644
++index e9fefdb..866ef91 100644
+ --- a/daemon/logger.cpp
+ +++ b/daemon/logger.cpp
+ @@ -18,24 +18,41 @@
+@@ -1654,7 +1641,7 @@ index 0000000..ef12b81
+ +    bool m_started = false;
+ +};
+ diff --git a/daemon/sensorPlugins/stepCounter.cpp b/daemon/sensorPlugins/stepCounter.cpp
+-index 87c1c3c..868c3bc 100644
++index d2999ab..98bec9a 100644
+ --- a/daemon/sensorPlugins/stepCounter.cpp
+ +++ b/daemon/sensorPlugins/stepCounter.cpp
+ @@ -25,8 +25,9 @@
+@@ -1668,7 +1655,7 @@ index 87c1c3c..868c3bc 100644
+  
+      stepcounterSensor = new QStepCounterSensor(this);
+      stepcounterSensor->start();
+-@@ -36,60 +37,111 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
++@@ -36,54 +37,105 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
+      connect(recordIntervalTimer, SIGNAL(timeout()), this, SLOT(triggerRecording()));
+      recordIntervalTimer->setSingleShot(true);
+      recordIntervalTimer->start(interval);
+@@ -1677,17 +1664,12 @@ index 87c1c3c..868c3bc 100644
+      setupFilePath(sensorPathPrefix);
+ -    while (!stepcounterSensor->isActive()) { }
+ -    m_settings = new QSettings("asteroid", "sensorlogd");
++-
+ +    m_settings = new QSettings("asteroid", "sensorlogd", this);
+-+    lastRecordTime = QDateTime::currentDateTime();
++     lastRecordTime = QDateTime::currentDateTime();
++-    if (daemonFresh) {
+ +    m_stepsOffset = m_settings->value("StepCounterPrivate/stepsOffset", 0).toInt();
+- 
+--    if (dayFileExists(sensorPathPrefix) && daemonFresh) {
+--        QStringList lastLineData = fileGetPrevRecord(sensorPathPrefix);
+--        lastRecordTime = QDateTime::currentDateTime();
+--        m_stepsOffset = stepcounterSensor->reading()->steps() - lastLineData[1].toInt(); // we reset the step count, ignoring all steps that may have been taken while the daemon isn't running. Devices which count steps independently will need custom code.
+--    } else if (dayFileExists) {
+--        lastRecordTime = QDateTime::currentDateTime();
+--        m_stepsOffset = m_settings->value("StepCounterPrivate/stepsOffset", 0).toInt();
+++
+ +    if (!tryInitOffset()) {
+ +        qWarning() << "stepcounterSensor not ready at startup; scheduling non-blocking retry";
+ +        QTimer::singleShot(5000, this, [this]() {
+@@ -1701,6 +1683,11 @@ index 87c1c3c..868c3bc 100644
+ +    }
+ +}
+ +
+++StepCounterPlugin::~StepCounterPlugin()
+++{
+++    stepcounterSensor->stop();
+++}
+++
+ +bool StepCounterPlugin::tryInitOffset()
+ +{
+ +    if (m_offsetInitialized) {
+@@ -1709,17 +1696,25 @@ index 87c1c3c..868c3bc 100644
+ +    if (!stepcounterSensor->isActive() || !stepcounterSensor->reading()) {
+ +        return false;
+ +    }
+++    int todaySoFar = 0;
+ +    if (dayFileExists(sensorPathPrefix)) {
+ +        const QStringList lastLineData = fileGetPrevRecord(sensorPathPrefix);
+ +        if (lastLineData.size() >= 2) {
+-+            const int prevSteps = lastLineData[1].toInt();
+-+            m_lastWrittenSteps = prevSteps;
+-+            if (m_daemonFresh) {
+-+                m_stepsOffset = stepcounterSensor->reading()->steps() - prevSteps;
+-+            }
+++            todaySoFar = lastLineData[1].toInt();
+++            m_lastWrittenSteps = todaySoFar;
+ +        }
+++    }
+++    if (m_daemonFresh) {
++         // the counter restarts with the boot, so the stored offset cannot be trusted
++-        int todaySoFar = dayFileExists(sensorPathPrefix) ? fileGetPrevRecord(sensorPathPrefix)[1].toInt() : 0;
++-        m_stepsOffset = stepcounterSensor->reading()->steps() - todaySoFar; // Devices which count steps independently will need custom code.
+++        m_stepsOffset = stepcounterSensor->reading()->steps() - todaySoFar;
++     } else {
++         // same boot, so the counter did not restart and the offset still holds
++         m_stepsOffset = m_settings->value("StepCounterPrivate/stepsOffset", 0).toInt();
+      }
+      m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
++     m_settings->sync();
+ +    m_offsetInitialized = true;
+ +    return true;
+  }
+@@ -1731,8 +1726,10 @@ index 87c1c3c..868c3bc 100644
+ +    const QDateTime currDateTime = QDateTime::currentDateTime();
+ +    const qint64 elapsed = currDateTime.toMSecsSinceEpoch() - lastRecordTime.toMSecsSinceEpoch();
+      qDebug() << "time until next steps recording" << recordIntervalTimer->remainingTime() << " elapsed = " << elapsed << " lastRecordTime " << lastRecordTime.toMSecsSinceEpoch();
+--    if (elapsed > interval) { // if too much time has passed, reset the timer and record
+-+    if (elapsed < 0) {
++     if (lastRecordTime.date() != currDateTime.date()) { // a day boundary cannot wait for the interval
++         triggerRecording();
++-    } else if (elapsed > interval) { // if too much time has passed, reset the timer and record
+++    } else if (elapsed < 0) {
+ +        lastRecordTime = currDateTime;
+ +        recordIntervalTimer->start(interval);
+ +    } else if (elapsed >= interval) { // if too much time has passed, reset the timer and record
+@@ -1768,54 +1765,54 @@ index 87c1c3c..868c3bc 100644
+ +                m_lastWrittenSteps = lastLineData[1].toInt();
+ +                m_stepsOffset = rawSteps - m_lastWrittenSteps;
+ +            }
+-         } else if (lastRecordTime.date() == QDate::currentDate().addDays(-1)) { // this means that a midnight just passed
+--            int steps = rawSteps - m_stepsOffset;
+--            fileAddRecord(sensorPathPrefix, QString::number(steps), QDateTime(QDate::currentDate().addDays(-1), QTime(23, 59, 59))); // this writes the current step count to the last second of the previous day
+--            m_stepsOffset = rawSteps; // and then we 'reset' the step counter
+-+            const int steps = qMax(0, rawSteps - m_stepsOffset);
+-+            fileAddRecord(sensorPathPrefix, QString::number(steps), QDateTime(QDate::currentDate().addDays(-1), QTime(23, 59, 59)));
+-+            m_stepsOffset = rawSteps;
++         } else {
++             if (lastRecordTime.date() == QDate::currentDate().addDays(-1)) { // this means that a midnight just passed
++-                int steps = rawSteps - m_stepsOffset;
+++                const int steps = qMax(0, rawSteps - m_stepsOffset);
++                 fileAddRecord(sensorPathPrefix, QString::number(steps), QDateTime(QDate::currentDate().addDays(-1), QTime(23, 59, 59))); // this writes the current step count to the last second of the previous day
+++                wroteRecord = true;
++             }
++             m_stepsOffset = rawSteps; // and then we 'reset' the step counter, whether one day passed or several
+ +            m_lastWrittenSteps = -1;
+-+            wroteRecord = true;
+          }
+          m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+-         qDebug() << "date change detected. Step counter value is " << rawSteps << " and offset is " << m_stepsOffset;
+-     } else {
+--        int steps = rawSteps - m_stepsOffset;
+-+        const int steps = rawSteps - m_stepsOffset;
+-         qDebug() << QDateTime::currentDateTime().toString("hh:mm:ss") << " : " << steps << stepcounterSensor->isActive();
+--        // we probably ought to do some error checking here
+--        if (steps < fileGetPrevRecord(sensorPathPrefix)[1].toInt()) {
+--            qDebug() << "error: offset value is less than previous value - not recording"; // this is an error condition which is either caused by a bad offset value or by the sensor being slow and returning a bad value
+-+        const QStringList prevRec = fileGetPrevRecord(sensorPathPrefix);
+-+        const int prevSteps = (prevRec.size() >= 2) ? prevRec[1].toInt() : 0;
+-+        if (steps < prevSteps) {
+-+            qDebug() << "error: offset value is less than previous value - not recording";
+-             return;
+-         }
+--        fileAddRecord(sensorPathPrefix, QString::number(steps));
+-+        // Only write and trigger BLE sync when step count changed or today has no record yet.
+-+        if (!dayFileExists(sensorPathPrefix) || steps != m_lastWrittenSteps) {
+-+            fileAddRecord(sensorPathPrefix, QString::number(steps));
+-+            m_lastWrittenSteps = steps;
+-+            wroteRecord = true;
+-+        }
++         m_settings->sync(); // consumers read the offset from their own QSettings
++@@ -91,7 +143,8 @@ void StepCounterPlugin::triggerRecording()
+      }
++     int steps = rawSteps - m_stepsOffset;
++     qDebug() << QDateTime::currentDateTime().toString("hh:mm:ss") << " : " << steps << stepcounterSensor->isActive();
++-    int prevSteps = fileGetPrevRecord(sensorPathPrefix)[1].toInt();
+++    const QStringList prevRec = fileGetPrevRecord(sensorPathPrefix);
+++    const int prevSteps = (prevRec.size() >= 2) ? prevRec[1].toInt() : 0;
++     if (steps < prevSteps) { // this is an error condition which is either caused by a bad offset value or by the sensor being slow and returning a bad value
++         m_consecutiveRefusals++;
++         qDebug() << "error: offset value is less than previous value - not recording. refusals in a row:" << m_consecutiveRefusals;
++@@ -103,6 +156,14 @@ void StepCounterPlugin::triggerRecording()
++         qDebug() << "the step counter appears to have restarted. offset rebased to" << m_stepsOffset;
++     }
++     m_consecutiveRefusals = 0;
++-    fileAddRecord(sensorPathPrefix, QString::number(steps));
+++    // Only write and trigger BLE sync when step count changed or today has no record yet.
+++    if (!dayFileExists(sensorPathPrefix) || steps != m_lastWrittenSteps) {
+++        fileAddRecord(sensorPathPrefix, QString::number(steps));
+++        m_lastWrittenSteps = steps;
+++        wroteRecord = true;
+++    }
+      lastRecordTime = QDateTime::currentDateTime();
+ +    if (wroteRecord) {
+ +        emit recordWritten();
+ +    }
+  }
+ diff --git a/daemon/sensorPlugins/stepCounter.h b/daemon/sensorPlugins/stepCounter.h
+-index ad8d8d6..e9bcb33 100644
++index 0c639e4..a461927 100644
+ --- a/daemon/sensorPlugins/stepCounter.h
+ +++ b/daemon/sensorPlugins/stepCounter.h
+-@@ -23,19 +23,27 @@ class StepCounterPlugin : public QObject {
++@@ -23,20 +23,28 @@ class StepCounterPlugin : public QObject {
+      Q_OBJECT
+  public:
+      explicit StepCounterPlugin(QObject* parent = 0, int initInterval = 600000, bool daemonFresh = false);
+ -    virtual ~StepCounterPlugin() {};
+-+    ~StepCounterPlugin() override { stepcounterSensor->stop(); }
+++    ~StepCounterPlugin() override;
+  
+      void timeUpdate();
+  
+@@ -1833,6 +1830,7 @@ index ad8d8d6..e9bcb33 100644
+      QTimer *recordIntervalTimer;
+      QStepCounterSensor *stepcounterSensor;
+      int m_stepsOffset = 0;
++     int m_consecutiveRefusals = 0;
+ +    int m_lastWrittenSteps = -1;
+ +    bool m_daemonFresh = false;
+ +    bool m_offsetInitialized = false;
+diff --git a/overlay/asteroidos/keepalive/patches/0001-Disable-tests.patch b/overlay/asteroidos/keepalive/patches/0001-Disable-tests.patch
+deleted file mode 100644
+index fe431276..00000000
+--- a/overlay/asteroidos/keepalive/patches/0001-Disable-tests.patch
++++ /dev/null
+@@ -1,23 +0,0 @@
+-From 74f0bdde15478783aedc37f3d2130aa9441cac34 Mon Sep 17 00:00:00 2001
+-From: Davids Paskevics <davids.paskevics@gmail.com>
+-Date: Thu, 2 Oct 2025 20:05:48 +0200
+-Subject: [PATCH] Disable tests
+-
+-Upstream-Status: Inappropriate
+-
+----
+- keepalive.pro | 1 -
+- 1 file changed, 1 deletion(-)
+-
+-diff --git a/keepalive.pro b/keepalive.pro
+-index 8f564cc..a8b20f2 100644
+---- a/keepalive.pro
+-+++ b/keepalive.pro
+-@@ -6,7 +6,6 @@ SUBDIRS += plugin
+- SUBDIRS += examples/backgroundactivity_periodic
+- SUBDIRS += examples/backgroundactivity_linger
+- SUBDIRS += examples/displayblanking
+--SUBDIRS += tests
+- SUBDIRS += doc
+- 
+- examples.files = examples/qml/*.qml
+diff --git a/overlay/asteroidos/keepalive/patches/0002-Fix-build.patch b/overlay/asteroidos/keepalive/patches/0002-Fix-build.patch
+deleted file mode 100644
+index a430a281..00000000
+--- a/overlay/asteroidos/keepalive/patches/0002-Fix-build.patch
++++ /dev/null
+@@ -1,23 +0,0 @@
+-From e9a25b9304e62fe22daaab78c4b2106503be88af Mon Sep 17 00:00:00 2001
+-From: casept <davids.paskevics@gmail.com>
+-Date: Tue, 3 Feb 2026 02:38:07 +0100
+-Upstream-Status: Inappropriate
+-Subject: [PATCH] Fix build
+-
+----
+- lib/lib.pro | 2 +-
+- 1 file changed, 1 insertion(+), 1 deletion(-)
+-
+-diff --git a/lib/lib.pro b/lib/lib.pro
+-index e129e49..197ccec 100644
+---- a/lib/lib.pro
+-+++ b/lib/lib.pro
+-@@ -13,7 +13,7 @@ PKGCONFIG += libiphb
+- 
+- #DEFINES += DEBUG_TRACE
+- 
+--system($$[QT_INSTALL_BINS]/qdbusxml2cpp -p mceiface.h:mceiface.cpp mceiface.xml)
+-+system(qdbusxml2cpp -p mceiface.h:mceiface.cpp mceiface.xml)
+- 
+- SOURCES += \
+-     displayblanking.cpp \
