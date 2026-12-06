@@ -51,4 +51,4 @@ HEALTH_QT_PREFIX=/path/to/native/qtbase \
   tests/health/run.sh /path/to/patched/asteroid-sensorlogd
 ```
 
-On-watch overnight battery draw and Fossil Hoki accelerometer accuracy remain to be validated on hardware.
+Hardware observations on Fossil Hoki (Gen 55, December 4–5): on-wrist step counting (4,812 steps) and heart-rate acquisition (36 readings, 57–122 bpm) worked across a 14h 20m off-charger run (6.54%/hr daytime, 7.47%/hr overnight). Sleep capture recorded 100% of seconds while awake on the charger (0 gaps over 30 min) but only ~11% (23 gaps over 22 min) off-charger because Hoki's accelerometer HAL does not deliver samples across deep suspend; hardware FIFO batching (`maxReportLatencyNs`) and accelerometer accuracy validation remain open. See [hoki-boot-log-audit.md](hoki-boot-log-audit.md).

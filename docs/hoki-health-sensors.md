@@ -23,9 +23,9 @@ Observed vendor HAL types: `android.sensor.heart_rate` (21), `android.sensor.lif
 | Feature | Status |
 | --- | --- |
 | Accelerometer / Barometer / Steps | Verified live on Hoki via SensorFW HIDL binder backend (`primaryuse.conf` + `QT6_INSTALL_LIBDIR` + `sensorlogd` D-Bus wait) |
-| Heart rate | Packaged via SensorFW hybris binder adaptor (HAL type 21); PPG acquisition starts on Hoki, on-wrist BPM verification pending |
+| Heart rate | Packaged via SensorFW hybris binder adaptor (HAL type 21); verified on-wrist on Hoki (36 readings, 57–122 bpm on Dec 4); off-wrist / accuracy-2 sessions time out after 60 s |
 | SpO2 | No SensorFW/Qt adaptor for private HAL type `lifeq_lel_spo2`; reference: [1337Misom/python-ssc](https://github.com/1337Misom/python-ssc) |
-| Sleep | Watch-side van Hees (2013/2015/2018) sleep/wake + charger non-wear fusion implemented and synced cleanly to Gadgetbridge (minute-aligned, `DATA_GET` on connect); Phase 2 `sensorfw` HAL `batch()` FIFO latency (`maxReportLatencyNs`) planned to allow AP suspend during overnight capture |
+| Sleep | Watch-side van Hees (2013/2015/2018) sleep/wake + charger non-wear fusion implemented and synced to Gadgetbridge; Dec 5 hardware audit confirmed 100% coverage while awake on charger (+1,800 s / 0 gaps in 30 min) vs. ~11% coverage / 23 gaps across 22 min of deep suspend off-charger — Phase 2 `sensorfw` HAL `batch()` FIFO latency (`maxReportLatencyNs`) is required for off-charger overnight sleep capture |
 
 ## Probe Commands
 

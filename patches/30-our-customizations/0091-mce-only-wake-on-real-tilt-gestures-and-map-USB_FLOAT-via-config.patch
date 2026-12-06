@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sat, 5 Dec 2026 23:53:13 +1100
+Subject: [PATCH 1/1] mce: only wake on real tilt gestures and map USB_FLOAT
+ via config
+
+---
+ overlay/asteroidos/mce/default.nix            | 13 ++++---
+ ...ake-only-wake-on-real-wrist-gestures.patch | 38 +++++++++++++++++++
+ 2 files changed, 45 insertions(+), 6 deletions(-)
+ create mode 100644 overlay/asteroidos/mce/patches/0010-tilt-to-wake-only-wake-on-real-wrist-gestures.patch
+
+diff --git a/overlay/asteroidos/mce/default.nix b/overlay/asteroidos/mce/default.nix
+index 7f1ce69b..1a52c972 100644
+--- a/overlay/asteroidos/mce/default.nix
++++ b/overlay/asteroidos/mce/default.nix
+@@ -59,6 +59,7 @@ stdenv.mkDerivation {
+     "${metaAsteroidSrc}/recipes-nemomobile/mce/mce/0006-Ambient-Mode-Exit-ambient-mode-when-touch-is-detecte.patch"
+     "${metaAsteroidSrc}/recipes-nemomobile/mce/mce/0007-powerkey-Also-suspend-on-palm-reports.patch"
+     ./patches/0009-reject-negative-timeout-intervals.patch
++    ./patches/0010-tilt-to-wake-only-wake-on-real-wrist-gestures.patch
+   ];
+ 
+   postPatch = ''
+@@ -66,12 +67,6 @@ stdenv.mkDerivation {
+       --replace-fail 'MODULEDIR             := $(_LIBDIR)/mce/modules' "MODULEDIR := $out/lib/mce/modules" \
+       --replace-fail 'DBUSDIR               := $(_SYSCONFDIR)/dbus-1/system.d' "DBUSDIR := $out/share/dbus-1/system.d" \
+       --replace-fail 'CONFDIR               := $(_SYSCONFDIR)/mce' "CONFDIR := $out/etc/mce"
+-
+-    # Qualcomm qpnp-smb2 reports USB_FLOAT for floating-pin magnetic charging pucks
+-    # (e.g. Fossil Gen 6); register it so MCE stops spamming warnings on every update.
+-    substituteInPlace modules/battery-udev.c \
+-      --replace-fail '{ "USB_ACA",     CHARGER_TYPE_USB      },' \
+-                     '{ "USB_ACA",     CHARGER_TYPE_USB      }, { "USB_FLOAT",   CHARGER_TYPE_OTHER    },'
+   '';
+ 
+   makeFlags = [
+@@ -102,6 +97,12 @@ stdenv.mkDerivation {
+     install -m644 inifiles/evdev-types.ini $out/etc/mce/20evdev-types.ini
+     install -m644 inifiles/legacy.ini $out/etc/mce/11legacy.ini
+ 
++    # Qualcomm qpnp-smb2 reports USB_FLOAT for chargers with floating data
++    # lines (e.g. Fossil Gen 6 pucks). MCE already falls back to "other" but
++    # warns on every update; map it explicitly via the supported config group.
++    printf '%s\n' '[BatteryUDevChargerTypes]' 'USB_FLOAT=other' \
++      > $out/etc/mce/20charger-types.ini
++
+     install -m644 ${./builtin-gconf.values} $out/share/mce/builtin-gconf.values
+     runHook postInstall
+   '';
+diff --git a/overlay/asteroidos/mce/patches/0010-tilt-to-wake-only-wake-on-real-wrist-gestures.patch b/overlay/asteroidos/mce/patches/0010-tilt-to-wake-only-wake-on-real-wrist-gestures.patch
+new file mode 100644
+index 00000000..3a24c4ac
+--- /dev/null
++++ b/overlay/asteroidos/mce/patches/0010-tilt-to-wake-only-wake-on-real-wrist-gestures.patch
+@@ -0,0 +1,38 @@
++Only emit tilt-to-wake gestures for real wrist sensor reports.
++
++meta-asteroid 0002 generated a display wake gesture for every sensor
++callback, including reset/restore/forget notifications caused by
++enabling or disabling the sensor, and leaked a malloc'd input_event
++on every call.
++
++diff --git a/mce-sensorfw.c b/mce-sensorfw.c
++index 7c49104..1ecd543 100644
++--- a/mce-sensorfw.c
+++++ b/mce-sensorfw.c
++@@ -2237,14 +2237,21 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
++         sfw_notify_wrist_cb(sample->wrist_tilted);
++     }
++ 
++-    ev = malloc(sizeof(struct input_event));
+++    /* Only real sensor reports are gestures. Reset, restore, repeat and
+++     * forget notifications come from enabling/disabling the sensor or from
+++     * sensord restarts and must not wake the display. */
+++    struct input_event gesture_ev = {
+++        .type  = EV_MSC,
+++        .code  = MSC_GESTURE,
+++        .value = GESTURE_TILT_TO_WAKE,
+++    };
+++    ev = &gesture_ev;
+++
+++    if( type != NOTIFY_SENSORD && type != NOTIFY_EVDEV )
+++        goto EXIT;
++ 
++     mce_log(LL_DEVEL, "tilt-to-wake gesture from wrist gesture");
++ 
++-    ev->type  = EV_MSC;
++-    ev->code  = MSC_GESTURE;
++-    ev->value = GESTURE_TILT_TO_WAKE;
++- 
++     evin_iomon_generate_activity(ev, true, true);
++ 
++     submode_t submode = mce_get_submode_int32();

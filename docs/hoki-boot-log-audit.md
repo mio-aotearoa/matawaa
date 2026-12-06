@@ -254,3 +254,112 @@ off/on radio transition at 14:14 the next day. The charger policy now
 requests one delayed ConnMan scan when Wi-Fi is powered and disconnected.
 This gives ConnMan another opportunity to discover and auto-connect to
 a saved network without cycling the radio or retrying indefinitely.
+
+## Generation 55 sleep, activity, and battery audit (December 4–5)
+
+Collected over SSH (`ceres@127.0.0.1:2222`, `system-55`, built December 3)
+across three journal boots (`-2`: Dec 4 05:58 → Dec 5 02:58; `-1`: Dec 5
+02:59 → 03:00; `0`: Dec 5 10:50 → 23:11) plus `~/.asteroid-sensorlogd`,
+`/sys/power/suspend_stats`, `/sys/kernel/debug/wakeup_sources`, `mcetool`,
+`dconf`, `connmanctl`, and `/proc/interrupts`.
+
+### Sleep monitoring
+- `BlockSuspend` is no longer held overnight: at both Dec 4 `22:00:01` and
+  Dec 5 `22:00:03`, `asteroid-sensorlogd` held `BlockSuspend` for only 2–3 ms
+  and deep suspend continued normally.
+- No sleep `.log` file was written after November 26 (`2026-11-21.log` and
+  `2026-11-26.log` only). On December 4–5 (boot `-2`), capture started at
+  `22:00:01` at 39% battery and the watch hit empty-battery shutdown at
+  `02:57:01` before the 22:00–10:00 window ended.
+- On December 5 (boot `0`), `sleepMonitor/status.json` proved that Hoki's
+  accelerometer HAL does not deliver samples across deep suspend:
+  - Off-charger `22:00:03 → 22:21:58` (22 min, 60 s deep-suspend cycles):
+    accumulated **23 gaps** and only ~140 s of coverage (~11%).
+  - On-charger `22:36:36 → 23:06:36` (30 min awake, suspend inhibited):
+    `coveredSeconds` rose from `1010` to `2810` (**+1,800 s, +0 gaps**, 100%
+    coverage).
+- `sensorlogd` also logged `Could not connect "local.AccelerometerSensor" to
+  "dataAvailable" :` at `22:00:03` (non-fatal; samples arrive while awake).
+
+### Activity, sports, and heart-rate monitoring
+- No dedicated sports/workout app is installed; activity tracking runs through
+  `asteroid-sensorlogd`, `asteroid-health`, and `asteroid-btsyncd`
+  (`/summary/today` in `datalayer.json`). `vendor.gnss_service` and `geoclue`
+  started cleanly.
+- On December 4 (worn off-charger `12:36 → 02:57`), `stepCounter` logged 28
+  records climbing `0 → 4,812` steps (`12:42 → 23:59`) and `heartrateMonitor`
+  logged 36 readings (`57–122 bpm`, `12:59 → 23:59`, including multi-sample
+  bursts in the same second).
+- On December 5 (mostly off-wrist/desk), `stepCounter` logged 2 records
+  (`0 → 14` steps at `02:21–02:51`) and `heartrateMonitor` logged 5 readings
+  (`72–82 bpm`). When off-wrist or at accuracy `2`, `sensorlogd` repeatedly
+  logged `hrm sensor accuracy insufficient. waiting.` (including 66–89 bpm
+  samples at accuracy `2`) before timing out after 60 s.
+- Barometer logging (`barometer-raw` / `barometer-compensated`) recorded
+  50–139 entries/day reliably.
+
+### Battery discharge and power findings
+- **Boot `-2` (Dec 4–5 full off-charger run):** 100% at `12:36:43` → 2% at
+  `02:57:01` (**14h 20m total, avg 6.84%/hr**):
+  - Daytime (`12:36 → 21:56`): 100% → 39% (**6.54%/hr**).
+  - Overnight during sleep capture (`22:00 → 02:57`): 39% → 2% (**7.47%/hr**,
+    higher than daytime despite 2,462 deep-suspend exits).
+- **Boot `0` (Dec 5):**
+  - Charge `10:51 → 11:46`: 2% → 100% in 55 min (`full` at `12:16`).
+  - Off-charger `16:09:48 → 22:19:40`: 100% → 67% in 6h 10m (**5.35%/hr**,
+    ~18.7h projected).
+  - Recharge `22:21:58 → 22:41:03`: 67% → 98% in 19 min (battery health
+    `Good`, 5 cycles; `mce` logs `unknown charger type: USB_FLOAT` on every
+    update).
+  - `suspend_stats`: 473 successes, 16 failures (`11 failed_freeze`,
+    `5 failed_suspend`, last failed `alarmtimer` errno `-16`).
+- **Open issues identified:**
+  - [x] **DSME empty-battery shutdown broken:** At 2% (`02:57`) and 0%
+    (`02:59`), `dsme` invoked hardcoded `/usr/sbin/poweroff` (`No such file or
+    directory`; NixOS provides `/run/current-system/sw/bin/poweroff`), looping
+    retries until rebooting into boot `-1` and dying at `03:00:32`. Fixed in
+    `overlay/asteroidos/dsme/default.nix` by resolving
+    `/run/current-system/sw/bin/systemctl` and `${systemd}/bin/systemctl`
+    (with widened `command[256]`) plus NixOS `poweroff`/`reboot` fallbacks.
+  - [ ] **Sleep capture drops samples during deep suspend:** Hoki's accel HAL
+    stops delivering samples in deep suspend (~11% coverage, 23 gaps in 22 min
+    vs. 100% awake); hardware FIFO batching (`maxReportLatencyNs`) or another
+    suspend-compatible capture strategy is needed.
+  - [x] **Always-On Display 60 s wakeups:** `always-on-display=true` / MCE LPM
+    triggered 378 `qpnp_rtc_alarm` IRQs / 373 `pm660_rtc` wakeups (1/min
+    off-charger), toggling `FB_BLANK_UNBLANK` / `FB_BLANK_VSYNC_SUSPEND` twice
+    per wake (`[timerfd]` 186 s `prevent_suspend_time`; `asteroid-launcher`
+    5m 29s + `composer@2.1-service` 28 s CPU time). Hoki now defaults Always-On
+    Display off (`use_low_power_mode=false` in `90-hoki-power.conf` and unset
+    `/org/asteroidos/settings/always-on-display` seeded `false`) and enables
+    wrist tilt-to-wake during daytime (`07:00–22:00`, off overnight) via
+    `hoki-daytime-tilt-to-wake.{service,timer}`. MCE now emits tilt-to-wake
+    gestures only for real sensor reports; meta-asteroid's patch also woke the
+    display on sensor enable/disable/reset callbacks (seen at boot as
+    `gesture(5)`), which the 07:00/22:00 toggles would otherwise trigger.
+    Existing installs keep an explicit `always-on-display=true` dconf value
+    (the live watch has one) until it is switched off in Settings.
+  - [ ] **Disconnected Bluetooth wakelocks:** Even with Bluetooth
+    disconnected (`connmanctl`: `Powered = True, Connected = False`; `mcetool`:
+    `Bluetooth: disabled`), `bluebinder_rx` (312 active, 100.3 s
+    `prevent_suspend_time`) and `hal_bluetooth_lock` (321 active, 104.6 s
+    `prevent_suspend_time`) repeatedly block suspend.
+  - [ ] **Wi-Fi interrupt & CPU overhead:** `wcnss_wlan` recorded 662,096 IRQs
+    and `connmand` (1m 34s) + `VosRXThread`/`VosTXThread` (52s) were the #2
+    CPU consumers.
+  - [ ] **Timezone / UTC offset mismatch:** `/etc/localtime` pointed to
+    `Atlantic/Azores` (`-01`) with UTC 12 hours fast (`23:42 UTC` instead of
+    `11:42 UTC`).
+  - [x] **User journal rotation:** `SystemMaxUse=64M` with verbose kernel
+    suspend/touch chatter rotated `user-1000.journal` out after 16 MB
+    (removing all boot `-2` `sensorlogd` / `asteroid-launcher` logs). Raised to
+    `SystemMaxUse=128M` with `SystemMaxFileSize=8M` in
+    `devices/families/asteroidos.nix`.
+  - [ ] **Minor runtime warnings:** `booster-asteroid-qt6` missing
+    `/usr/bin/single-instance` (fixed in
+    `overlay/asteroidos/mapplauncherd/default.nix`) and `mce`
+    `unknown charger type: USB_FLOAT` (fixed in
+    `overlay/asteroidos/mce/default.nix`); remaining benign/minor items:
+    `000-default-digital.qml:176` `ReferenceError: burnInProtectionManager is
+    not defined` (offscreen preview renderer) and `ngfd`
+    `sink 'gst' failed request 'battery_low'`.
