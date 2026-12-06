@@ -1,0 +1,529 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sun, 6 Dec 2026 14:39:51 +1100
+Subject: [PATCH 1/1] asteroid: make Always-On Display and tilt-to-wake user
+ policies
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Replace the Hoki-only daytime tilt service with a display policy layer:
+Always-On Display defaults to "On charger" and tilt-to-wake to "Daytime"
+(07:00-22:00), both selectable in Settings. The launcher keeps MCE low-power
+mode in sync with the selected AOD policy on boot, charger changes, and
+settings updates, and a system timer applies the tilt policy at the day/night
+boundaries for every watch.
+
+🤖 Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>
+---
+ devices/fossil-hoki/default.nix               |  52 -------
+ examples/asteroid/asteroid-desktop.nix        | 107 +++++++++++--
+ overlay/asteroidos/apps/default.nix           |  15 +-
+ .../apps/settings-display-policy.patch        | 146 ++++++++++++++++++
+ .../asteroidos/asteroid-launcher/default.nix  |   2 +
+ .../display-aod-policy.patch                  |  83 ++++++++++
+ 6 files changed, 333 insertions(+), 72 deletions(-)
+ create mode 100644 overlay/asteroidos/apps/settings-display-policy.patch
+ create mode 100644 overlay/asteroidos/asteroid-launcher/display-aod-policy.patch
+
+diff --git a/devices/fossil-hoki/default.nix b/devices/fossil-hoki/default.nix
+index d0e73ba1..c08c5d82 100644
+--- a/devices/fossil-hoki/default.nix
++++ b/devices/fossil-hoki/default.nix
+@@ -528,58 +528,6 @@ in
+     };
+   };
+ 
+-  # Enable wrist tilt-to-wake during daytime (07:00-22:00) and disable it
+-  # overnight (22:00-07:00) so turning off Always-On Display keeps quick
+-  # wrist-raise viewing during the day without waking the screen in bed.
+-  systemd.services.hoki-daytime-tilt-to-wake = {
+-    description = "Toggle MCE wrist tilt-to-wake for daytime hours on Fossil Hoki";
+-    wantedBy = [ "multi-user.target" ];
+-    wants = [ "mce.service" ];
+-    after = [
+-      "dbus.service"
+-      "mce.service"
+-      "sensorfwd.service"
+-      "swclock-offset-boot.service"
+-    ];
+-    serviceConfig = {
+-      Type = "oneshot";
+-      ExecStart = pkgs.writeShellScript "hoki-daytime-tilt-to-wake" ''
+-        hour=$(${pkgs.coreutils}/bin/date +%-H)
+-        if [ "$hour" -ge 7 ] && [ "$hour" -lt 22 ]; then
+-          state=true
+-        else
+-          state=false
+-        fi
+-        for _ in $(${pkgs.coreutils}/bin/seq 1 30); do
+-          if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
+-            --dest=com.nokia.mce /com/nokia/mce/request \
+-            com.nokia.mce.request.set_config \
+-            string:/system/osso/dsm/display/wrist_sensor_enabled \
+-            "variant:boolean:$state" >/dev/null 2>&1; then
+-            exit 0
+-          fi
+-          ${pkgs.coreutils}/bin/sleep 0.5
+-        done
+-      '';
+-    };
+-  };
+-
+-  systemd.timers.hoki-daytime-tilt-to-wake = {
+-    description = "Schedule daytime wrist tilt-to-wake transitions on Fossil Hoki";
+-    wantedBy = [ "timers.target" ];
+-    timerConfig = {
+-      OnCalendar = [
+-        "*-*-* 07:00:00"
+-        "*-*-* 22:00:00"
+-      ];
+-      OnClockChange = true;
+-      OnTimezoneChange = true;
+-      WakeSystem = true;
+-      AccuracySec = "1m";
+-      Persistent = false;
+-    };
+-  };
+-
+   # WCNSS Wi-Fi firmware initialization and driver loading
+   # Upstream PR: https://github.com/AsteroidOS/meta-smartwatch/pull/341 ("hoki: wlan: working WiFi driver from source")
+   systemd.services.wlan-firmware-hoki = {
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 73bdd9dc..92f37c3a 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -28,26 +28,29 @@ let
+     fi
+   '';
+ 
+-  # Disable tilt-to-wake by default (triggers too easily on wrist motion;
+-  # users can still enable it in Settings -> Display -> Tilt-to-wake, and Hoki
+-  # toggles it automatically during daytime via hoki-daytime-tilt-to-wake).
+-  # On Hoki, also keep proximity uncovered (no proximity sensor), disable
+-  # autosuspend while on charger so Wi-Fi/SSH stay reliable docked, and default
+-  # Always-On Display (low power mode) off to eliminate 1/min AP wakeups.
++  # Default MCE display policy across AsteroidOS watches:
++  # - Always-On Display (low power mode) defaults to On charger (MCE starts
++  #   with LPM off; asteroid-launcher enables it while charging unless the user
++  #   selects Always or Off in Settings -> Display -> Always on Display).
++  # - Tilt-to-wake starts disabled in MCE and is managed by
++  #   asteroid-tilt-to-wake-policy according to Settings -> Display -> Tilt-to-wake
++  #   (default: Daytime 07:00-22:00).
++  # On Hoki, also keep proximity uncovered (no proximity sensor) and disable
++  # autosuspend while on charger so Wi-Fi/SSH stay reliable docked.
+   mcePackage = pkgs.asteroid.mce.overrideAttrs (old: {
+     # Autosuspend policy 3 = SUSPEND_POLICY_DISABLE_ON_CHARGER.
+     postInstall =
+       (old.postInstall or "")
+       + ''
+-        printf '%s\n' '/system/osso/dsm/display/wrist_sensor_enabled=false' \
++        printf '%s\n' \
++          '/system/osso/dsm/display/wrist_sensor_enabled=false' \
++          '/system/osso/dsm/display/use_low_power_mode=false' \
+           > "$out/etc/mce/80-asteroid-tilt-to-wake.conf"
+       ''
+       + lib.optionalString (config.mobile.device.name == "fossil-hoki") ''
+         printf '%s\n' '/system/osso/dsm/proximity/ps_enabled=false' \
+           > "$out/etc/mce/90-hoki-proximity.conf"
+-        printf '%s\n' \
+-          '/system/osso/dsm/display/autosuspend_policy=3' \
+-          '/system/osso/dsm/display/use_low_power_mode=false' \
++        printf '%s\n' '/system/osso/dsm/display/autosuspend_policy=3' \
+           > "$out/etc/mce/90-hoki-power.conf"
+       '';
+   });
+@@ -659,6 +662,72 @@ in
+         };
+       };
+ 
++      # Apply the user's tilt-to-wake policy (/org/asteroidos/settings/tilt-to-wake-policy:
++      # "daytime" [default, 07:00-22:00], "always", or "off") at boot, on scheduled
++      # daytime/nighttime transitions, and on clock/timezone jumps.
++      systemd.services.asteroid-tilt-to-wake-policy = {
++        description = "Apply AsteroidOS wrist tilt-to-wake policy to MCE";
++        wantedBy = [ "multi-user.target" ];
++        wants = [ "mce.service" ];
++        after = [
++          "dbus.service"
++          "mce.service"
++          "sensorfwd.service"
++        ]
++        ++ lib.optionals isLegacy [ "swclock-offset-boot.service" ];
++        serviceConfig = {
++          Type = "oneshot";
++          ExecStart = pkgs.writeShellScript "asteroid-tilt-to-wake-policy" ''
++            policy=$(
++              env -i HOME=/home/ceres XDG_CONFIG_HOME=/home/ceres/.config \
++                ${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/tilt-to-wake-policy 2>/dev/null \
++                | ${pkgs.coreutils}/bin/tr -d "'" || true
++            )
++            case "$policy" in
++              off)
++                state=false
++                ;;
++              always)
++                state=true
++                ;;
++              *)
++                hour=$(${pkgs.coreutils}/bin/date +%-H)
++                if [ "$hour" -ge 7 ] && [ "$hour" -lt 22 ]; then
++                  state=true
++                else
++                  state=false
++                fi
++                ;;
++            esac
++            for _ in $(${pkgs.coreutils}/bin/seq 1 30); do
++              if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
++                --dest=com.nokia.mce /com/nokia/mce/request \
++                com.nokia.mce.request.set_config \
++                string:/system/osso/dsm/display/wrist_sensor_enabled \
++                "variant:boolean:$state" >/dev/null 2>&1; then
++                exit 0
++              fi
++              ${pkgs.coreutils}/bin/sleep 0.5
++            done
++          '';
++        };
++      };
++      systemd.timers.asteroid-tilt-to-wake-policy = {
++        description = "Schedule AsteroidOS daytime wrist tilt-to-wake transitions";
++        wantedBy = [ "timers.target" ];
++        timerConfig = {
++          OnCalendar = [
++            "*-*-* 07:00:00"
++            "*-*-* 22:00:00"
++          ];
++          OnClockChange = true;
++          OnTimezoneChange = true;
++          WakeSystem = true;
++          AccuracySec = "1m";
++          Persistent = false;
++        };
++      };
++
+       # Upstream meta-hoki IMAGE_INSTALL: bluebinder.
+       # Proxies the Android binder based Bluetooth HAL to BlueZ over vhci.
+       systemd.services.bluebinder = mkIf isLegacy {
+@@ -995,13 +1064,17 @@ in
+                   ${pkgs.dconf}/bin/dconf reset "$key" 2>/dev/null || true
+                 fi
+               done
+-              ${lib.optionalString (config.mobile.device.name == "fossil-hoki") ''
+-                # Default Always-On Display off on Hoki to avoid 1/min AP wakeups
+-                # and AMOLED DOZE draw while preserving any explicit user toggle.
+-                if [ -z "$(${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/always-on-display 2>/dev/null || true)" ]; then
+-                  ${pkgs.dconf}/bin/dconf write /org/asteroidos/settings/always-on-display false 2>/dev/null || true
+-                fi
+-              ''}
++              # Seed default display policies (Always-On Display: On charger,
++              # Tilt-to-wake: Daytime) when unset while preserving user choices.
++              if [ -z "$(${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/always-on-display 2>/dev/null || true)" ]; then
++                ${pkgs.dconf}/bin/dconf write /org/asteroidos/settings/always-on-display false 2>/dev/null || true
++              fi
++              if [ -z "$(${pkgs.dconf}/bin/dconf read /desktop/asteroid/nightstand/always-on-display 2>/dev/null || true)" ]; then
++                ${pkgs.dconf}/bin/dconf write /desktop/asteroid/nightstand/always-on-display true 2>/dev/null || true
++              fi
++              if [ -z "$(${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/tilt-to-wake-policy 2>/dev/null || true)" ]; then
++                ${pkgs.dconf}/bin/dconf write /org/asteroidos/settings/tilt-to-wake-policy "'daytime'" 2>/dev/null || true
++              fi
+             ''}"
+           ];
+           ExecStartPost = [
+diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix
+index 38d13db4..44d61d82 100644
+--- a/overlay/asteroidos/apps/default.nix
++++ b/overlay/asteroidos/apps/default.nix
+@@ -43,6 +43,7 @@
+       ./settings-input.patch
+       ./settings-bluetooth-labels.patch
+       ./settings-power-wifi-policy.patch
++      ./settings-display-policy.patch
+     ];
+     rev = "1ff3d88eceb2dead34778b1f06d76de24f19cc53";
+     hash = "sha256-EtgaVRXRrYqOUKRLuXI3ZggW1A7VRFaN/VJUF3KF98U=";
+@@ -73,9 +74,13 @@
+         remcha_tr="Disconnect charger alert"
+         wifi_forget_title_tr="Forget network?"
+         wifi_forget_body_tr="You will need to re-enter the password to reconnect."
++        aod_charger_tr="On charger"
++        aod_always_tr="Always"
++        tilt_daytime_tr="Daytime"
++        tilt_always_tr="Always"
+         case "$f" in
+-          *zh_Hant*) conn_tr="已連線"; disc_tr="未連線"; getting_ip_tr="正在取得 IP 位址..."; wifi_ps_tr="Wi-Fi 省電模式"; wifi_to_tr="Wi-Fi 閒置關閉時間"; remcha_tr="拔除充電器提醒"; wifi_forget_title_tr="忘記此網路？"; wifi_forget_body_tr="重新連線時需要再次輸入密碼。" ;;
+-          *zh_Hans*) conn_tr="已连接"; disc_tr="未连接"; getting_ip_tr="正在获取 IP 地址..."; wifi_ps_tr="Wi-Fi 省电模式"; wifi_to_tr="Wi-Fi 空闲关闭时间"; remcha_tr="拔除充电器提醒"; wifi_forget_title_tr="忘记此网络？"; wifi_forget_body_tr="重新连接时需要再次输入密码。" ;;
++          *zh_Hant*) conn_tr="已連線"; disc_tr="未連線"; getting_ip_tr="正在取得 IP 位址..."; wifi_ps_tr="Wi-Fi 省電模式"; wifi_to_tr="Wi-Fi 閒置關閉時間"; remcha_tr="拔除充電器提醒"; wifi_forget_title_tr="忘記此網路？"; wifi_forget_body_tr="重新連線時需要再次輸入密碼。"; aod_charger_tr="僅充電時"; aod_always_tr="永遠開啟"; tilt_daytime_tr="僅白天"; tilt_always_tr="永遠開啟" ;;
++          *zh_Hans*) conn_tr="已连接"; disc_tr="未连接"; getting_ip_tr="正在获取 IP 地址..."; wifi_ps_tr="Wi-Fi 省电模式"; wifi_to_tr="Wi-Fi 空闲关闭时间"; remcha_tr="拔除充电器提醒"; wifi_forget_title_tr="忘记此网络？"; wifi_forget_body_tr="重新连接时需要再次输入密码。"; aod_charger_tr="仅充电时"; aod_always_tr="始终开启"; tilt_daytime_tr="仅白天"; tilt_always_tr="始终开启" ;;
+         esac
+         for entry in \
+           "id-connected|Connected|$conn_tr" \
+@@ -86,7 +91,11 @@
+           "id-wifi-idle-timeout|Wi-Fi idle timeout|$wifi_to_tr" \
+           "id-show-remove-charger-alert|Disconnect charger alert|$remcha_tr" \
+           "id-wifi-forget-confirm-title|Forget network?|$wifi_forget_title_tr" \
+-          "id-wifi-forget-confirm-body|You will need to re-enter the password to reconnect.|$wifi_forget_body_tr"; do
++          "id-wifi-forget-confirm-body|You will need to re-enter the password to reconnect.|$wifi_forget_body_tr" \
++          "id-aod-on-charger|On charger|$aod_charger_tr" \
++          "id-aod-always|Always|$aod_always_tr" \
++          "id-tilt-daytime|Daytime|$tilt_daytime_tr" \
++          "id-tilt-always|Always|$tilt_always_tr"; do
+           IFS='|' read -r msg_id msg_src msg_tr <<< "$entry"
+           if ! grep -q "id=\"$msg_id\"" "$f"; then
+             sed -i "s|</context>|    <message id=\"$msg_id\"><source>$msg_src</source><translation>$msg_tr</translation></message>\n</context>|" "$f"
+diff --git a/overlay/asteroidos/apps/settings-display-policy.patch b/overlay/asteroidos/apps/settings-display-policy.patch
+new file mode 100644
+index 00000000..fa030669
+--- /dev/null
++++ b/overlay/asteroidos/apps/settings-display-policy.patch
+@@ -0,0 +1,146 @@
++Replace Always-On Display and Tilt-to-Wake toggles with policy selectors:
++- Always on Display: On charger (default) / Always / Off
++- Tilt-to-wake: Daytime (default, 07:00-22:00) / Always / Off
++
++diff --git a/src/qml/DisplayPage.qml b/src/qml/DisplayPage.qml
++index cab8566..0014e3b 100644
++--- a/src/qml/DisplayPage.qml
+++++ b/src/qml/DisplayPage.qml
++@@ -51,12 +51,84 @@ Item {
++ 
++     property var bipValues: [0.0, 1.0, 0.5, 0.25]
++ 
+++    function trOr(id, fallback) {
+++        var translated = qsTrId(id)
+++        return translated && translated !== id ? translated : fallback
+++    }
+++
+++    property var aodPolicies: ["on-charger", "always", "off"]
+++    property var aodLabels: [
+++        //% "On charger"
+++        trOr("id-aod-on-charger", "On charger"),
+++        //% "Always"
+++        trOr("id-aod-always", "Always"),
+++        //% "Off"
+++        trOr("id-off", "Off")
+++    ]
+++
+++    property var tiltPolicies: ["daytime", "always", "off"]
+++    property var tiltLabels: [
+++        //% "Daytime"
+++        trOr("id-tilt-daytime", "Daytime"),
+++        //% "Always"
+++        trOr("id-tilt-always", "Always"),
+++        //% "Off"
+++        trOr("id-off", "Off")
+++    ]
+++
+++    function currentAodPolicy() {
+++        if (alwaysOnDisplay.value)
+++            return "always"
+++        return nightstandAlwaysOnDisplay.value ? "on-charger" : "off"
+++    }
+++
+++    function applyAodPolicy(policy) {
+++        var aod = (policy === "always")
+++        var chargerAod = (policy !== "off")
+++        if (alwaysOnDisplay.value !== aod)
+++            alwaysOnDisplay.value = aod
+++        if (nightstandAlwaysOnDisplay.value !== chargerAod)
+++            nightstandAlwaysOnDisplay.value = chargerAod
+++        var onCharger = mceChargerType.type != MceChargerType.None
+++        displaySettings.lowPowerModeEnabled = aod || (onCharger && chargerAod)
+++    }
+++
+++    function currentTiltPolicy() {
+++        var p = tiltToWakePolicy.value
+++        return tiltPolicies.indexOf(p) >= 0 ? p : "daytime"
+++    }
+++
+++    function applyTiltPolicy(policy) {
+++        if (tiltToWakePolicy.value !== policy)
+++            tiltToWakePolicy.value = policy
+++        if (policy === "always") {
+++            tiltToWake.enabled = true
+++        } else if (policy === "off") {
+++            tiltToWake.enabled = false
+++        } else {
+++            var hour = (new Date()).getHours()
+++            tiltToWake.enabled = (hour >= 7 && hour < 22)
+++        }
+++    }
+++
++     ConfigurationValue {
++         id: alwaysOnDisplay
++         key: "/org/asteroidos/settings/always-on-display"
+++        defaultValue: false
+++    }
+++
+++    ConfigurationValue {
+++        id: nightstandAlwaysOnDisplay
+++        key: "/desktop/asteroid/nightstand/always-on-display"
++         defaultValue: true
++     }
++ 
+++    ConfigurationValue {
+++        id: tiltToWakePolicy
+++        key: "/org/asteroidos/settings/tilt-to-wake-policy"
+++        defaultValue: "daytime"
+++    }
+++
++     ConfigurationValue {
++         id: displayRotation
++         key: "/desktop/asteroid/display-rotation"
++@@ -119,21 +191,17 @@ Item {
++ 
++             RowSeparator {}
++ 
++-            LabeledSwitch {
+++            OptionCycler {
++                 height: rowHeight
++                 width: parent.width
++                 //% "Always on Display"
++                 text: qsTrId("id-always-on-display")
++-                checked: alwaysOnDisplay.value
++-                onCheckedChanged: {
++-                    if (alwaysOnDisplay.value === checked)
++-                        return
++-                    alwaysOnDisplay.value = checked
++-                    // alter displaySettings unless NightStand mode is active
++-                    // and we are on a charger
++-                    if (!nightstandEnabled.value || mceChargerType.type == MceChargerType.None) {
++-                        displaySettings.lowPowerModeEnabled = checked
++-                    }
+++                valueArray: aodLabels
+++                currentValue: aodLabels[aodPolicies.indexOf(currentAodPolicy())] || aodLabels[0]
+++                onValueChanged: (value) => {
+++                    var idx = aodLabels.indexOf(value)
+++                    if (idx >= 0)
+++                        applyAodPolicy(aodPolicies[idx])
++                 }
++             }
++ 
++@@ -171,15 +239,20 @@ Item {
++ 
++             RowSeparator {}
++ 
++-            LabeledSwitch {
+++            OptionCycler {
++                 height: rowHeight
++                 width: parent.width
++                 opacity: !tiltToWake.available ? 0.6 : 1.0
++                 enabled: tiltToWake.available
++                 //% "Tilt-to-wake"
++                 text: qsTrId("id-tilt-to-wake")
++-                checked: tiltToWake.enabled
++-                onCheckedChanged: tiltToWake.enabled = checked
+++                valueArray: tiltLabels
+++                currentValue: tiltLabels[tiltPolicies.indexOf(currentTiltPolicy())] || tiltLabels[0]
+++                onValueChanged: (value) => {
+++                    var idx = tiltLabels.indexOf(value)
+++                    if (idx >= 0)
+++                        applyTiltPolicy(tiltPolicies[idx])
+++                }
++             }
++ 
++             RowSeparator {}
+diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
+index 3a5ac296..0218c664 100644
+--- a/overlay/asteroidos/asteroid-launcher/default.nix
++++ b/overlay/asteroidos/asteroid-launcher/default.nix
+@@ -94,6 +94,8 @@ stdenv.mkDerivation {
+     ./ambient-wallclock-minute.patch
+     # Hide charger-disconnect alert by default (dconf toggle) and manage Wi-Fi power-save policy.
+     ./power-wifi-policy.patch
++    # Default Always-On Display policy to On charger and keep MCE LPM in sync.
++    ./display-aod-policy.patch
+   ];
+ 
+   nativeBuildInputs = [
+diff --git a/overlay/asteroidos/asteroid-launcher/display-aod-policy.patch b/overlay/asteroidos/asteroid-launcher/display-aod-policy.patch
+new file mode 100644
+index 00000000..6d6bb4f2
+--- /dev/null
++++ b/overlay/asteroidos/asteroid-launcher/display-aod-policy.patch
+@@ -0,0 +1,83 @@
++Default Always-On Display policy to On charger (off on wrist, on while charging)
++and keep MCE lowPowerModeEnabled synchronized with the selected policy on startup,
++charger changes, and settings updates.
++
++diff --git a/src/qml/MainScreen.qml b/src/qml/MainScreen.qml
++index cdb62de..e259a3d 100644
++--- a/src/qml/MainScreen.qml
+++++ b/src/qml/MainScreen.qml
++@@ -113,6 +113,7 @@ Item {
++         lipstickSettings.lockScreen(true)
++         if(firstRun.isFirstRun())
++             firstRunComponent.createObject(desktop)
+++        nightstandMode.syncLowPowerMode()
++         console.info("launcher: home screen", width, "x", height, "visible:", visible,
++                      "dims:", Dims.w(100), "x", Dims.h(100),
++                      "first run:", firstRun.isFirstRun())
++@@ -142,7 +143,8 @@ Item {
++     ConfigurationValue {
++         id: alwaysOnDisplay
++         key: "/org/asteroidos/settings/always-on-display"
++-        defaultValue: true
+++        defaultValue: false
+++        onValueChanged: nightstandMode.syncLowPowerMode()
++     }
++ 
++     Item {
++@@ -208,6 +210,7 @@ Item {
++ 
++     MceChargerType {
++         id: mceChargerType
+++        onTypeChanged: nightstandMode.syncLowPowerMode()
++     }
++ 
++     ConfigurationValue {
++@@ -310,6 +313,7 @@ Item {
++         id: nightstandAlwaysOnDisplay
++         key: "/desktop/asteroid/nightstand/always-on-display"
++         defaultValue: true
+++        onValueChanged: nightstandMode.syncLowPowerMode()
++     }
++ 
++     ConfigurationValue {
++@@ -323,6 +327,12 @@ Item {
++         readonly property bool active: ready || nightstandDelayTimer.running
++         readonly property bool ready: nightstandEnabled.value && mceChargerType.type != MceChargerType.None
++         property int oldBrightness: 100
+++        function syncLowPowerMode() {
+++            var onCharger = mceChargerType.type != MceChargerType.None
+++            var desired = alwaysOnDisplay.value || (onCharger && nightstandAlwaysOnDisplay.value)
+++            if (displaySettings.lowPowerModeEnabled !== desired)
+++                displaySettings.lowPowerModeEnabled = desired
+++        }
++         onReadyChanged: {
++             if (ready) {
++                 if (nightstandDelayTimer.running) {
++@@ -332,7 +342,6 @@ Item {
++                     // enter nightstand mode
++                     oldBrightness = displaySettings.brightness
++                     displaySettings.brightness = nightstandBrightness.value
++-                    displaySettings.lowPowerModeEnabled = nightstandAlwaysOnDisplay.value
++                 }
++             } else {
++                 if (nightstandEnabled.value) {
++@@ -343,9 +352,9 @@ Item {
++                     // exit nightstand mode immediately
++                     nightstandDelayTimer.stop()
++                     displaySettings.brightness = oldBrightness
++-                    displaySettings.lowPowerModeEnabled = alwaysOnDisplay.value
++                 }
++             }
+++            syncLowPowerMode()
++         }
++         Timer {
++             id: nightstandDelayTimer
++@@ -354,7 +363,7 @@ Item {
++             onTriggered: {
++                 // timer expired, so restore brightness
++                 displaySettings.brightness = nightstandMode.oldBrightness
++-                displaySettings.lowPowerModeEnabled = alwaysOnDisplay.value
+++                nightstandMode.syncLowPowerMode()
++             }
++         }
++     }

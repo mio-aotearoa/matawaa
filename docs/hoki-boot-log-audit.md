@@ -329,16 +329,18 @@ across three journal boots (`-2`: Dec 4 05:58 → Dec 5 02:58; `-1`: Dec 5
     triggered 378 `qpnp_rtc_alarm` IRQs / 373 `pm660_rtc` wakeups (1/min
     off-charger), toggling `FB_BLANK_UNBLANK` / `FB_BLANK_VSYNC_SUSPEND` twice
     per wake (`[timerfd]` 186 s `prevent_suspend_time`; `asteroid-launcher`
-    5m 29s + `composer@2.1-service` 28 s CPU time). Hoki now defaults Always-On
-    Display off (`use_low_power_mode=false` in `90-hoki-power.conf` and unset
-    `/org/asteroidos/settings/always-on-display` seeded `false`) and enables
-    wrist tilt-to-wake during daytime (`07:00–22:00`, off overnight) via
-    `hoki-daytime-tilt-to-wake.{service,timer}`. MCE now emits tilt-to-wake
-    gestures only for real sensor reports; meta-asteroid's patch also woke the
-    display on sensor enable/disable/reset callbacks (seen at boot as
-    `gesture(5)`), which the 07:00/22:00 toggles would otherwise trigger.
-    Existing installs keep an explicit `always-on-display=true` dconf value
-    (the live watch has one) until it is switched off in Settings.
+    5m 29s + `composer@2.1-service` 28 s CPU time). MCE now starts with
+    `use_low_power_mode=false` on every device and the launcher keeps LPM in
+    sync with the Always-On Display policy: **On charger** (default; LPM only
+    while docked), **Always**, or **Off**, selected in Settings → Display.
+    Tilt-to-wake has its own policy — **Daytime** (default, `07:00–22:00`),
+    **Always**, or **Off** — applied at boot, on clock/timezone changes, and by
+    `asteroid-tilt-to-wake-policy.{service,timer}` at the 07:00/22:00
+    transitions. MCE emits tilt-to-wake gestures only for real sensor reports;
+    meta-asteroid's patch also woke the display on sensor enable/disable/reset
+    callbacks (seen at boot as `gesture(5)`), which the policy transitions would
+    otherwise trigger. Existing installs keep explicit dconf values (the live
+    watch still has `always-on-display=true`) until changed in Settings.
   - [ ] **Disconnected Bluetooth wakelocks:** Even with Bluetooth
     disconnected (`connmanctl`: `Powered = True, Connected = False`; `mcetool`:
     `Bluetooth: disabled`), `bluebinder_rx` (312 active, 100.3 s
