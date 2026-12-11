@@ -1,14 +1,16 @@
-From fc4605f399a50e4fa85044a73eacb1e131bac117 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mio <mio@mio19.uk>
 Date: Sat, 21 Nov 2026 22:02:35 +1100
 Subject: [PATCH] asteroid: add Wi-Fi power-save policy and charger-disconnect
  alert option
 
+Retry Wi-Fi scanning after charging restores the radio.
+
 ---
- overlay/asteroidos/apps/default.nix           |  15 +-
- .../apps/settings-power-wifi-policy.patch     | 166 +++++
+ overlay/asteroidos/apps/default.nix           |  19 +-
+ .../apps/settings-power-wifi-policy.patch     | 277 ++++++
  .../asteroidos/asteroid-launcher/default.nix  |   2 +
- .../asteroid-launcher/power-wifi-policy.patch | 585 ++++++++++++++++++
+ .../asteroid-launcher/power-wifi-policy.patch | 789 ++++++++++++++++++
  .../browser/asteroid-browser.desktop          |   1 +
  overlay/asteroidos/community-apps/default.nix |   2 +
  .../asteroid-extreme-battery-saver.desktop    |   1 +
@@ -16,12 +18,12 @@ Subject: [PATCH] asteroid: add Wi-Fi power-save policy and charger-disconnect
  overlay/asteroidos/lib/mk-asteroid-app.nix    |  15 +-
  .../telegram/asteroid-telegram.desktop        |   1 +
  overlay/asteroidos/vela/asteroid-vela.desktop |   1 +
- 11 files changed, 786 insertions(+), 4 deletions(-)
+ 11 files changed, 1105 insertions(+), 4 deletions(-)
  create mode 100644 overlay/asteroidos/apps/settings-power-wifi-policy.patch
  create mode 100644 overlay/asteroidos/asteroid-launcher/power-wifi-policy.patch
 
 diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix
-index a0ac383e..a3ea891b 100644
+index 6535098f..a46750a5 100644
 --- a/overlay/asteroidos/apps/default.nix
 +++ b/overlay/asteroidos/apps/default.nix
 @@ -37,10 +37,12 @@
@@ -66,7 +68,7 @@ index a0ac383e..a3ea891b 100644
            IFS='|' read -r msg_id msg_src msg_tr <<< "$entry"
            if ! grep -q "id=\"$msg_id\"" "$f"; then
              sed -i "s|</context>|    <message id=\"$msg_id\"><source>$msg_src</source><translation>$msg_tr</translation></message>\n</context>|" "$f"
-@@ -99,6 +107,7 @@
+@@ -99,6 +111,7 @@
    music = mkAsteroidApp {
      name = "music";
      desc = "Media playback controller with standalone YouTube Music streaming over Wi-Fi";
@@ -76,7 +78,7 @@ index a0ac383e..a3ea891b 100644
      patches = [
 diff --git a/overlay/asteroidos/apps/settings-power-wifi-policy.patch b/overlay/asteroidos/apps/settings-power-wifi-policy.patch
 new file mode 100644
-index 00000000..ab150a05
+index 00000000..f851c01a
 --- /dev/null
 +++ b/overlay/asteroidos/apps/settings-power-wifi-policy.patch
 @@ -0,0 +1,277 @@
@@ -358,10 +360,10 @@ index 00000000..ab150a05
 ++    }
 + }
 diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
-index b4d456ca..df162632 100644
+index c9e7cfd0..cf844991 100644
 --- a/overlay/asteroidos/asteroid-launcher/default.nix
 +++ b/overlay/asteroidos/asteroid-launcher/default.nix
-@@ -101,6 +101,8 @@ stdenv.mkDerivation {
+@@ -104,6 +104,8 @@ stdenv.mkDerivation {
      ./qml-boot-diagnostics.patch
      # Ambient: WallClock.Minute so FORCE_DOZE_UPDATE presents stay once/minute.
      ./ambient-wallclock-minute.patch
@@ -372,10 +374,10 @@ index b4d456ca..df162632 100644
    nativeBuildInputs = [
 diff --git a/overlay/asteroidos/asteroid-launcher/power-wifi-policy.patch b/overlay/asteroidos/asteroid-launcher/power-wifi-policy.patch
 new file mode 100644
-index 00000000..f7a7d93a
+index 00000000..38a5fcb0
 --- /dev/null
 +++ b/overlay/asteroidos/asteroid-launcher/power-wifi-policy.patch
-@@ -0,0 +1,746 @@
+@@ -0,0 +1,789 @@
 +diff --git a/lipstick/src/components/launcheritem.cpp b/lipstick/src/components/launcheritem.cpp
 +index 3f8446f..85b44c6 100644
 +--- a/lipstick/src/components/launcheritem.cpp
@@ -541,10 +543,10 @@ index 00000000..f7a7d93a
 +         property bool longTimeout: homeActive
 +diff --git a/src/wifipowermanager.cpp b/src/wifipowermanager.cpp
 +new file mode 100644
-+index 0000000..77e9f33
++index 0000000..cf9b494
 +--- /dev/null
 ++++ b/src/wifipowermanager.cpp
-+@@ -0,0 +1,266 @@
++@@ -0,0 +1,306 @@
 ++// SPDX-License-Identifier: GPL-3.0-or-later
 ++/*
 ++ * Copyright (C) 2026 AsteroidOS / Matawaa
@@ -580,6 +582,8 @@ index 00000000..f7a7d93a
 ++    , m_chargerState(new QMceChargerState(this))
 ++    , m_idleActivity(new BackgroundActivity(this))
 ++{
+++    m_chargerScanTimer.setSingleShot(true);
+++    connect(&m_chargerScanTimer, &QTimer::timeout, this, &WifiPowerManager::scanWhileCharging);
 ++    m_launchGraceTimer.setSingleShot(true);
 ++    m_launchGraceTimer.setInterval(15000);
 ++
@@ -633,6 +637,7 @@ index 00000000..f7a7d93a
 ++    if (!m_chargerState->valid()) return;
 ++    qInfo() << "WifiPowerManager: charging=" << m_chargerState->charging();
 ++    applyDecision(m_policy.onChargingChanged(m_chargerState->charging()));
+++    scheduleChargerScan();
 ++}
 ++
 ++void WifiPowerManager::onConnmanPropertyChanged(const QString &name, const QDBusVariant &value)
@@ -641,6 +646,7 @@ index 00000000..f7a7d93a
 ++        const bool powered = value.variant().toBool();
 ++        qInfo() << "WifiPowerManager: connman Powered=" << powered;
 ++        applyDecision(m_policy.onWifiPoweredChanged(powered));
+++        if (powered) scheduleChargerScan();
 ++    }
 ++}
 ++
@@ -653,6 +659,42 @@ index 00000000..f7a7d93a
 ++    if (m_chargerState->valid() && m_chargerState->charging() != m_policy.isCharging()) {
 ++        applyDecision(m_policy.onChargingChanged(m_chargerState->charging()));
 ++    }
+++    scheduleChargerScan();
+++}
+++
+++void WifiPowerManager::scheduleChargerScan()
+++{
+++    m_chargerScanTimer.stop();
+++    if (!m_policy.policyEnabled() || !m_policy.isCharging()) return;
+++
+++    // Give ConnMan's normal association attempt time to finish after power-on.
+++    m_chargerScanTimer.start(8000);
+++}
+++
+++void WifiPowerManager::scanWhileCharging()
+++{
+++    if (!m_policy.policyEnabled() || !m_policy.isCharging()) return;
+++    auto call = QDBusMessage::createMethodCall(
+++        QString::fromLatin1(kConnmanService),
+++        QString::fromLatin1(kConnmanWifiPath),
+++        QString::fromLatin1(kConnmanTechIface),
+++        QStringLiteral("GetProperties"));
+++    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
+++    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+++        const QDBusPendingReply<QVariantMap> reply = *watcher;
+++        watcher->deleteLater();
+++        if (reply.isError() || !m_policy.policyEnabled() || !m_policy.isCharging()) return;
+++        const auto properties = reply.value();
+++        if (!properties.value(QStringLiteral("Powered")).toBool()
+++            || properties.value(QStringLiteral("Connected")).toBool()) return;
+++        qInfo() << "WifiPowerManager: requesting Wi-Fi scan while charging";
+++        const auto scan = QDBusMessage::createMethodCall(
+++            QString::fromLatin1(kConnmanService),
+++            QString::fromLatin1(kConnmanWifiPath),
+++            QString::fromLatin1(kConnmanTechIface),
+++            QStringLiteral("Scan"));
+++        QDBusConnection::systemBus().asyncCall(scan);
+++    });
 ++}
 ++
 ++void WifiPowerManager::onIdleTimeout()
@@ -813,10 +855,10 @@ index 00000000..f7a7d93a
 ++}
 +diff --git a/src/wifipowermanager.h b/src/wifipowermanager.h
 +new file mode 100644
-+index 0000000..75a9799
++index 0000000..376c031
 +--- /dev/null
 ++++ b/src/wifipowermanager.h
-+@@ -0,0 +1,54 @@
++@@ -0,0 +1,57 @@
 ++// SPDX-License-Identifier: GPL-3.0-or-later
 ++/*
 ++ * Copyright (C) 2026 AsteroidOS / Matawaa
@@ -855,6 +897,8 @@ index 00000000..f7a7d93a
 ++
 ++private:
 ++    void queryInitialWifiPower();
+++    void scheduleChargerScan();
+++    void scanWhileCharging();
 ++    void applyDecision(const WifiPolicyDecision &decision);
 ++    void setWifiPowered(bool powered);
 ++    void refreshDesktopIndex();
@@ -867,6 +911,7 @@ index 00000000..f7a7d93a
 ++    QMceChargerState *m_chargerState = nullptr;
 ++    BackgroundActivity *m_idleActivity = nullptr;
 ++    QTimer m_launchGraceTimer;
+++    QTimer m_chargerScanTimer;
 ++    bool m_foregroundNeedsWifi = false;
 ++    bool m_launchGraceActive = false;
 ++    QHash<QString, bool> m_execNeedsWifi;
@@ -1132,10 +1177,10 @@ index 6e0de5d7..dc116941 100644
  Keywords=web;browser;internet;
 +X-Asteroid-NeedsWifi=true
 diff --git a/overlay/asteroidos/community-apps/default.nix b/overlay/asteroidos/community-apps/default.nix
-index b04e195b..05f98a98 100644
+index cb7f53c2..f426823d 100644
 --- a/overlay/asteroidos/community-apps/default.nix
 +++ b/overlay/asteroidos/community-apps/default.nix
-@@ -108,6 +108,7 @@ rec {
+@@ -142,6 +142,7 @@ rec {
    # Inspired by CoMaps offline map caching and compass heading orientation: https://github.com/comaps/comaps
    map = mkAsteroidApp {
      name = "map";
@@ -1143,7 +1188,7 @@ index b04e195b..05f98a98 100644
      desc = "Touch and GPS map viewer for AsteroidOS smartwatches";
      rev = "8263b2175843e83c32baee2eec5380559db2b735";
      hash = "sha256-8DBicGGhgpBl5vn4n3ayOFwO0Up8yBVcUdcJkudyOTk=";
-@@ -144,6 +145,7 @@ rec {
+@@ -178,6 +179,7 @@ rec {
  
    weatherfetch = mkAsteroidApp {
      name = "weatherfetch";
@@ -1220,6 +1265,3 @@ index d68b962c..b2d5c96b 100644
  MimeType=application/x-vela-rpk;
  Keywords=vela;quickapp;rpk;watch;
 +X-Asteroid-NeedsWifi=true
--- 
-2.56.0
-

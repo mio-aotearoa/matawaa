@@ -7,103 +7,36 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
-Replace the Hoki-only daytime tilt service with a display policy layer:
-Always-On Display defaults to "On charger" and tilt-to-wake to "Daytime"
-(07:00-22:00), both selectable in Settings. The launcher keeps MCE low-power
-mode in sync with the selected AOD policy on boot, charger changes, and
-settings updates, and a system timer applies the tilt policy at the day/night
-boundaries for every watch.
+Default Always-On Display to "On charger" and tilt-to-wake to "Daytime"
+(07:00-22:00), with both policies selectable in Display settings. The
+launcher applies the AOD policy to MCE at boot and on charger or settings
+changes. The tilt service rereads the policy when the dconf database changes
+and arms the day/night timer only in Daytime mode.
 
 🤖 Generated with Codebuff
 Co-Authored-By: Codebuff <noreply@codebuff.com>
 ---
- devices/fossil-hoki/default.nix               |  52 -----
- examples/asteroid/asteroid-desktop.nix        | 117 ++++++++--
+ examples/asteroid/asteroid-desktop.nix        | 104 ++++++++-
  overlay/asteroidos/apps/default.nix           |  15 +-
  .../apps/settings-display-policy.patch        | 216 ++++++++++++++++++
  .../asteroidos/asteroid-launcher/default.nix  |   2 +
  .../display-aod-policy.patch                  |  83 +++++++
- 6 files changed, 413 insertions(+), 72 deletions(-)
+ 5 files changed, 412 insertions(+), 8 deletions(-)
  create mode 100644 overlay/asteroidos/apps/settings-display-policy.patch
  create mode 100644 overlay/asteroidos/asteroid-launcher/display-aod-policy.patch
 
-diff --git a/devices/fossil-hoki/default.nix b/devices/fossil-hoki/default.nix
-index d0e73ba1..c08c5d82 100644
---- a/devices/fossil-hoki/default.nix
-+++ b/devices/fossil-hoki/default.nix
-@@ -528,58 +528,6 @@ in
-     };
-   };
- 
--  # Enable wrist tilt-to-wake during daytime (07:00-22:00) and disable it
--  # overnight (22:00-07:00) so turning off Always-On Display keeps quick
--  # wrist-raise viewing during the day without waking the screen in bed.
--  systemd.services.hoki-daytime-tilt-to-wake = {
--    description = "Toggle MCE wrist tilt-to-wake for daytime hours on Fossil Hoki";
--    wantedBy = [ "multi-user.target" ];
--    wants = [ "mce.service" ];
--    after = [
--      "dbus.service"
--      "mce.service"
--      "sensorfwd.service"
--      "swclock-offset-boot.service"
--    ];
--    serviceConfig = {
--      Type = "oneshot";
--      ExecStart = pkgs.writeShellScript "hoki-daytime-tilt-to-wake" ''
--        hour=$(${pkgs.coreutils}/bin/date +%-H)
--        if [ "$hour" -ge 7 ] && [ "$hour" -lt 22 ]; then
--          state=true
--        else
--          state=false
--        fi
--        for _ in $(${pkgs.coreutils}/bin/seq 1 30); do
--          if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
--            --dest=com.nokia.mce /com/nokia/mce/request \
--            com.nokia.mce.request.set_config \
--            string:/system/osso/dsm/display/wrist_sensor_enabled \
--            "variant:boolean:$state" >/dev/null 2>&1; then
--            exit 0
--          fi
--          ${pkgs.coreutils}/bin/sleep 0.5
--        done
--      '';
--    };
--  };
--
--  systemd.timers.hoki-daytime-tilt-to-wake = {
--    description = "Schedule daytime wrist tilt-to-wake transitions on Fossil Hoki";
--    wantedBy = [ "timers.target" ];
--    timerConfig = {
--      OnCalendar = [
--        "*-*-* 07:00:00"
--        "*-*-* 22:00:00"
--      ];
--      OnClockChange = true;
--      OnTimezoneChange = true;
--      WakeSystem = true;
--      AccuracySec = "1m";
--      Persistent = false;
--    };
--  };
--
-   # WCNSS Wi-Fi firmware initialization and driver loading
-   # Upstream PR: https://github.com/AsteroidOS/meta-smartwatch/pull/341 ("hoki: wlan: working WiFi driver from source")
-   systemd.services.wlan-firmware-hoki = {
 diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
-index 73bdd9dc..7ed0dced 100644
+index 0abbf614..7ed0dced 100644
 --- a/examples/asteroid/asteroid-desktop.nix
 +++ b/examples/asteroid/asteroid-desktop.nix
-@@ -28,26 +28,29 @@ let
+@@ -28,16 +28,23 @@ let
      fi
    '';
  
 -  # Disable tilt-to-wake by default (triggers too easily on wrist motion;
--  # users can still enable it in Settings -> Display -> Tilt-to-wake, and Hoki
--  # toggles it automatically during daytime via hoki-daytime-tilt-to-wake).
--  # On Hoki, also keep proximity uncovered (no proximity sensor), disable
--  # autosuspend while on charger so Wi-Fi/SSH stay reliable docked, and default
--  # Always-On Display (low power mode) off to eliminate 1/min AP wakeups.
+-  # users can still enable it in Settings -> Display -> Tilt-to-wake).
+-  # On Hoki, also keep proximity uncovered (no proximity sensor) and
+-  # disable autosuspend while on charger so Wi-Fi/SSH stay reliable docked.
 +  # Default MCE display policy across AsteroidOS watches:
 +  # - Always-On Display (low power mode) defaults to On charger (MCE starts
 +  #   with LPM off; asteroid-launcher enables it while charging unless the user
@@ -125,16 +58,7 @@ index 73bdd9dc..7ed0dced 100644
            > "$out/etc/mce/80-asteroid-tilt-to-wake.conf"
        ''
        + lib.optionalString (config.mobile.device.name == "fossil-hoki") ''
-         printf '%s\n' '/system/osso/dsm/proximity/ps_enabled=false' \
-           > "$out/etc/mce/90-hoki-proximity.conf"
--        printf '%s\n' \
--          '/system/osso/dsm/display/autosuspend_policy=3' \
--          '/system/osso/dsm/display/use_low_power_mode=false' \
-+        printf '%s\n' '/system/osso/dsm/display/autosuspend_policy=3' \
-           > "$out/etc/mce/90-hoki-power.conf"
-       '';
-   });
-@@ -659,6 +662,82 @@ in
+@@ -655,6 +662,82 @@ in
          };
        };
  
@@ -217,17 +141,10 @@ index 73bdd9dc..7ed0dced 100644
        # Upstream meta-hoki IMAGE_INSTALL: bluebinder.
        # Proxies the Android binder based Bluetooth HAL to BlueZ over vhci.
        systemd.services.bluebinder = mkIf isLegacy {
-@@ -995,13 +1074,17 @@ in
+@@ -991,6 +1074,17 @@ in
                    ${pkgs.dconf}/bin/dconf reset "$key" 2>/dev/null || true
                  fi
                done
--              ${lib.optionalString (config.mobile.device.name == "fossil-hoki") ''
--                # Default Always-On Display off on Hoki to avoid 1/min AP wakeups
--                # and AMOLED DOZE draw while preserving any explicit user toggle.
--                if [ -z "$(${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/always-on-display 2>/dev/null || true)" ]; then
--                  ${pkgs.dconf}/bin/dconf write /org/asteroidos/settings/always-on-display false 2>/dev/null || true
--                fi
--              ''}
 +              # Seed default display policies (Always-On Display: On charger,
 +              # Tilt-to-wake: Daytime) when unset while preserving user choices.
 +              if [ -z "$(${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/always-on-display 2>/dev/null || true)" ]; then
