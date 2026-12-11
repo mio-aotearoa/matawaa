@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mio <mio-aotearoa@mio19.uk>
 Date: Sun, 6 Dec 2026 14:39:51 +1100
-Subject: [PATCH 1/1] asteroid: make Always-On Display and tilt-to-wake user
+Subject: [PATCH] asteroid: make Always-On Display and tilt-to-wake user
  policies
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -17,13 +17,13 @@ boundaries for every watch.
 🤖 Generated with Codebuff
 Co-Authored-By: Codebuff <noreply@codebuff.com>
 ---
- devices/fossil-hoki/default.nix               |  52 -------
- examples/asteroid/asteroid-desktop.nix        | 107 +++++++++++--
+ devices/fossil-hoki/default.nix               |  52 -----
+ examples/asteroid/asteroid-desktop.nix        | 117 ++++++++--
  overlay/asteroidos/apps/default.nix           |  15 +-
- .../apps/settings-display-policy.patch        | 146 ++++++++++++++++++
+ .../apps/settings-display-policy.patch        | 216 ++++++++++++++++++
  .../asteroidos/asteroid-launcher/default.nix  |   2 +
- .../display-aod-policy.patch                  |  83 ++++++++++
- 6 files changed, 333 insertions(+), 72 deletions(-)
+ .../display-aod-policy.patch                  |  83 +++++++
+ 6 files changed, 413 insertions(+), 72 deletions(-)
  create mode 100644 overlay/asteroidos/apps/settings-display-policy.patch
  create mode 100644 overlay/asteroidos/asteroid-launcher/display-aod-policy.patch
 
@@ -91,7 +91,7 @@ index d0e73ba1..c08c5d82 100644
    # Upstream PR: https://github.com/AsteroidOS/meta-smartwatch/pull/341 ("hoki: wlan: working WiFi driver from source")
    systemd.services.wlan-firmware-hoki = {
 diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
-index 73bdd9dc..92f37c3a 100644
+index 73bdd9dc..7ed0dced 100644
 --- a/examples/asteroid/asteroid-desktop.nix
 +++ b/examples/asteroid/asteroid-desktop.nix
 @@ -28,26 +28,29 @@ let
@@ -134,13 +134,13 @@ index 73bdd9dc..92f37c3a 100644
            > "$out/etc/mce/90-hoki-power.conf"
        '';
    });
-@@ -659,6 +662,72 @@ in
+@@ -659,6 +662,82 @@ in
          };
        };
  
 +      # Apply the user's tilt-to-wake policy (/org/asteroidos/settings/tilt-to-wake-policy:
-+      # "daytime" [default, 07:00-22:00], "always", or "off") at boot, on scheduled
-+      # daytime/nighttime transitions, and on clock/timezone jumps.
++      # "daytime" [default, 07:00-22:00], "always", or "off") at boot, when the
++      # user's settings change, and at scheduled transitions in Daytime mode.
 +      systemd.services.asteroid-tilt-to-wake-policy = {
 +        description = "Apply AsteroidOS wrist tilt-to-wake policy to MCE";
 +        wantedBy = [ "multi-user.target" ];
@@ -159,6 +159,7 @@ index 73bdd9dc..92f37c3a 100644
 +                ${pkgs.dconf}/bin/dconf read /org/asteroidos/settings/tilt-to-wake-policy 2>/dev/null \
 +                | ${pkgs.coreutils}/bin/tr -d "'" || true
 +            )
++            timer_action=stop
 +            case "$policy" in
 +              off)
 +                state=false
@@ -167,6 +168,7 @@ index 73bdd9dc..92f37c3a 100644
 +                state=true
 +                ;;
 +              *)
++                timer_action=start
 +                hour=$(${pkgs.coreutils}/bin/date +%-H)
 +                if [ "$hour" -ge 7 ] && [ "$hour" -lt 22 ]; then
 +                  state=true
@@ -175,6 +177,9 @@ index 73bdd9dc..92f37c3a 100644
 +                fi
 +                ;;
 +            esac
++            # The timer orders itself before this service. Queue the job so
++            # the service can finish even when it starts its own timer.
++            ${pkgs.systemd}/bin/systemctl --no-block "$timer_action" asteroid-tilt-to-wake-policy.timer
 +            for _ in $(${pkgs.coreutils}/bin/seq 1 30); do
 +              if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
 +                --dest=com.nokia.mce /com/nokia/mce/request \
@@ -188,9 +193,14 @@ index 73bdd9dc..92f37c3a 100644
 +          '';
 +        };
 +      };
++      systemd.paths.asteroid-tilt-to-wake-policy = {
++        description = "Watch AsteroidOS settings for wrist tilt-to-wake policy changes";
++        wantedBy = [ "multi-user.target" ];
++        pathConfig.PathChanged = "/home/ceres/.config/dconf/user";
++      };
++
 +      systemd.timers.asteroid-tilt-to-wake-policy = {
 +        description = "Schedule AsteroidOS daytime wrist tilt-to-wake transitions";
-+        wantedBy = [ "timers.target" ];
 +        timerConfig = {
 +          OnCalendar = [
 +            "*-*-* 07:00:00"
@@ -207,7 +217,7 @@ index 73bdd9dc..92f37c3a 100644
        # Upstream meta-hoki IMAGE_INSTALL: bluebinder.
        # Proxies the Android binder based Bluetooth HAL to BlueZ over vhci.
        systemd.services.bluebinder = mkIf isLegacy {
-@@ -995,13 +1064,17 @@ in
+@@ -995,13 +1074,17 @@ in
                    ${pkgs.dconf}/bin/dconf reset "$key" 2>/dev/null || true
                  fi
                done
@@ -275,19 +285,19 @@ index 38d13db4..44d61d82 100644
              sed -i "s|</context>|    <message id=\"$msg_id\"><source>$msg_src</source><translation>$msg_tr</translation></message>\n</context>|" "$f"
 diff --git a/overlay/asteroidos/apps/settings-display-policy.patch b/overlay/asteroidos/apps/settings-display-policy.patch
 new file mode 100644
-index 00000000..fa030669
+index 00000000..d78fa1cb
 --- /dev/null
 +++ b/overlay/asteroidos/apps/settings-display-policy.patch
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,216 @@
 +Replace Always-On Display and Tilt-to-Wake toggles with policy selectors:
 +- Always on Display: On charger (default) / Always / Off
 +- Tilt-to-wake: Daytime (default, 07:00-22:00) / Always / Off
 +
 +diff --git a/src/qml/DisplayPage.qml b/src/qml/DisplayPage.qml
-+index cab8566..0014e3b 100644
++index d9e6495..bf4704a 100644
 +--- a/src/qml/DisplayPage.qml
 ++++ b/src/qml/DisplayPage.qml
-+@@ -51,12 +51,84 @@ Item {
++@@ -51,26 +51,86 @@ Item {
 + 
 +     property var bipValues: [0.0, 1.0, 0.5, 0.25]
 + 
@@ -329,8 +339,6 @@ index 00000000..fa030669
 ++            alwaysOnDisplay.value = aod
 ++        if (nightstandAlwaysOnDisplay.value !== chargerAod)
 ++            nightstandAlwaysOnDisplay.value = chargerAod
-++        var onCharger = mceChargerType.type != MceChargerType.None
-++        displaySettings.lowPowerModeEnabled = aod || (onCharger && chargerAod)
 ++    }
 ++
 ++    function currentTiltPolicy() {
@@ -354,25 +362,38 @@ index 00000000..fa030669
 +     ConfigurationValue {
 +         id: alwaysOnDisplay
 +         key: "/org/asteroidos/settings/always-on-display"
++-        defaultValue: true
 ++        defaultValue: false
-++    }
-++
-++    ConfigurationValue {
-++        id: nightstandAlwaysOnDisplay
-++        key: "/desktop/asteroid/nightstand/always-on-display"
-+         defaultValue: true
 +     }
 + 
-++    ConfigurationValue {
++     ConfigurationValue {
++-        id: displayRotation
++-        key: "/desktop/asteroid/display-rotation"
++-        defaultValue: 0
+++        id: nightstandAlwaysOnDisplay
+++        key: "/desktop/asteroid/nightstand/always-on-display"
+++        defaultValue: true
++     }
++ 
++     ConfigurationValue {
++-        id: nightstandEnabled
++-        key: "/desktop/asteroid/nightstand/enabled"
++-        defaultValue: true
 ++        id: tiltToWakePolicy
 ++        key: "/org/asteroidos/settings/tilt-to-wake-policy"
 ++        defaultValue: "daytime"
-++    }
-++
-+     ConfigurationValue {
-+         id: displayRotation
-+         key: "/desktop/asteroid/display-rotation"
-+@@ -119,21 +191,17 @@ Item {
++     }
++ 
++-    MceChargerType {
++-        id: mceChargerType
+++    ConfigurationValue {
+++        id: displayRotation
+++        key: "/desktop/asteroid/display-rotation"
+++        defaultValue: 0
++     }
++ 
++     property string rowHeight: Dims.h(25)
++@@ -119,21 +179,17 @@ Item {
 + 
 +             RowSeparator {}
 + 
@@ -401,7 +422,7 @@ index 00000000..fa030669
 +                 }
 +             }
 + 
-+@@ -171,15 +239,20 @@ Item {
++@@ -201,15 +257,20 @@ Item {
 + 
 +             RowSeparator {}
 + 
@@ -425,6 +446,65 @@ index 00000000..fa030669
 +             }
 + 
 +             RowSeparator {}
++diff --git a/src/qml/NightstandPage.qml b/src/qml/NightstandPage.qml
++index e3850ae..befd5cc 100644
++--- a/src/qml/NightstandPage.qml
+++++ b/src/qml/NightstandPage.qml
++@@ -24,7 +24,6 @@ import org.asteroid.controls
++ import org.asteroid.utils
++ import org.asteroid.settings
++ import Nemo.Configuration
++-import Nemo.Mce
++ 
++ Item {
++     property int depth
++@@ -53,21 +52,6 @@ Item {
++         defaultValue: false
++     }
++ 
++-    ConfigurationValue {
++-        id: nightstandAlwaysOnDisplay
++-        key: "/desktop/asteroid/nightstand/always-on-display"
++-        defaultValue: true
++-    }
++-
++-    DisplaySettings {
++-        id: displaySettings
++-    }
++-
++-    MceChargerType {
++-        id: mceChargerType
++-    }
++-
++-
++     property string rowHeight: Dims.h(25)
++ 
++     Flickable {
++@@ -143,24 +127,6 @@ Item {
++                     value: nightstandDelay.value
++                     onValueChanged: nightstandDelay.value = value
++                 }
++-
++-                LabeledSwitch {
++-                    height: rowHeight
++-                    width: parent.width
++-                    //% "Always on Display"
++-                    text: qsTrId("id-always-on-display")
++-                    checked: nightstandAlwaysOnDisplay.value
++-                    onCheckedChanged: {
++-                        if (nightstandAlwaysOnDisplay.value === checked)
++-                            return
++-                        nightstandAlwaysOnDisplay.value = checked
++-                        // only alter displaySettings if Nightstand mode is
++-                        // active and we're currently on a charger
++-                        if (nightstandEnabled.value && mceChargerType.type != MceChargerType.None) {
++-                            displaySettings.lowPowerModeEnabled = checked
++-                        }
++-                    }
++-                }
++             }
++ 
++             Item { width: parent.width; height: Dims.h(6) }
 diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
 index 3a5ac296..0218c664 100644
 --- a/overlay/asteroidos/asteroid-launcher/default.nix
