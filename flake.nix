@@ -44,6 +44,7 @@
         "fossil-ray"
         "fossil-triggerfish"
         "google-aurora"
+        "google-luna"
         "lg-bass"
         "lg-dory"
         "lg-lenok"
@@ -161,6 +162,7 @@
       nixosConfigurations = {
         "fossil-hoki" = self.lib.mkWatchConfiguration { device = "fossil-hoki"; };
         "fossil-hoki-mainline" = self.lib.mkWatchConfiguration { device = "fossil-hoki-mainline"; };
+        "google-luna" = self.lib.mkWatchConfiguration { device = "google-luna"; };
         "oppo-beluga" = self.lib.mkWatchConfiguration { device = "oppo-beluga"; };
         "oppo-beluga-mainline" = self.lib.mkWatchConfiguration { device = "oppo-beluga-mainline"; };
       };

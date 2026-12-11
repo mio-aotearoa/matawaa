@@ -10,10 +10,10 @@ Subject: [PATCH 2/2] fossil-hoki: default Always-On Display off and enable
  2 files changed, 67 insertions(+), 4 deletions(-)
 
 diff --git a/devices/fossil-hoki/default.nix b/devices/fossil-hoki/default.nix
-index c08c5d82..d0e73ba1 100644
+index 084a199a..08bf0f9f 100644
 --- a/devices/fossil-hoki/default.nix
 +++ b/devices/fossil-hoki/default.nix
-@@ -528,6 +528,58 @@ in
+@@ -498,6 +498,58 @@ in
      };
    };
  
@@ -73,11 +73,11 @@ index c08c5d82..d0e73ba1 100644
    # Upstream PR: https://github.com/AsteroidOS/meta-smartwatch/pull/341 ("hoki: wlan: working WiFi driver from source")
    systemd.services.wlan-firmware-hoki = {
 diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
-index 0abbf614..73bdd9dc 100644
+index 830cf41e..42b3f135 100644
 --- a/examples/asteroid/asteroid-desktop.nix
 +++ b/examples/asteroid/asteroid-desktop.nix
-@@ -29,9 +29,11 @@ let
-   '';
+@@ -23,9 +23,11 @@ let
+   isLegacy = config.mobile.hardware.watch.kernel != "modern";
  
    # Disable tilt-to-wake by default (triggers too easily on wrist motion;
 -  # users can still enable it in Settings -> Display -> Tilt-to-wake).
@@ -91,7 +91,7 @@ index 0abbf614..73bdd9dc 100644
    mcePackage = pkgs.asteroid.mce.overrideAttrs (old: {
      # Autosuspend policy 3 = SUSPEND_POLICY_DISABLE_ON_CHARGER.
      postInstall =
-@@ -43,7 +45,9 @@ let
+@@ -37,7 +39,9 @@ let
        + lib.optionalString (config.mobile.device.name == "fossil-hoki") ''
          printf '%s\n' '/system/osso/dsm/proximity/ps_enabled=false' \
            > "$out/etc/mce/90-hoki-proximity.conf"
@@ -102,7 +102,7 @@ index 0abbf614..73bdd9dc 100644
            > "$out/etc/mce/90-hoki-power.conf"
        '';
    });
-@@ -991,6 +995,13 @@ in
+@@ -986,6 +990,13 @@ in
                    ${pkgs.dconf}/bin/dconf reset "$key" 2>/dev/null || true
                  fi
                done

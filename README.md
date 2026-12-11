@@ -22,6 +22,7 @@ nix-build work/mobile-nixos/examples/asteroid --argstr device fossil-hoki -A out
 ## Devices, Linux Kernel
 
 + google-aurora (Pixel Watch 2): 5.15.144 vendor kernel and configuration are packaged; unverified on hardware
++ [google-luna (Pixel Watch 3, 45 mm LTE)](docs/google-luna.md) is an experimental boot target.
 
 
 ## TODO

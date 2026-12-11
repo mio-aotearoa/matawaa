@@ -1,0 +1,841 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Fri, 11 Dec 2026 11:34:30 +1100
+Subject: [PATCH] asteroid: align source pins and refresh Find Phone patches
+
+---
+ devices/fossil-hoki/android-init.nix          |   8 +-
+ devices/fossil-hoki/audio-modules.nix         |   4 +-
+ devices/fossil-hoki/default.nix               |  10 +-
+ devices/fossil-hoki/kernel/default.nix        |   8 +-
+ devices/google-aurora/kernel/default.nix      |   4 +-
+ devices/oppo-beluga/android-init.nix          |   8 +-
+ devices/oppo-beluga/kernel/default.nix        |   4 +-
+ overlay/asteroidos/apps/default.nix           |   6 +-
+ .../asteroidos/apps/settings-find-phone.patch |  29 ++
+ .../asteroid-btsyncd/app-bridge.patch         |  27 +-
+ .../asteroidos/asteroid-btsyncd/default.nix   |   7 +-
+ .../asteroid-btsyncd/find-phone.patch         | 288 ++++++++++++++++++
+ .../asteroidos/asteroid-btsyncd/find-phone.sh |  39 +--
+ .../asteroidos/asteroid-launcher/default.nix  |   8 +-
+ .../asteroid-launcher/find-phone.patch        |  78 +++++
+ overlay/asteroidos/default.nix                |   4 +-
+ overlay/asteroidos/qml-asteroid/default.nix   |   4 +-
+ 17 files changed, 451 insertions(+), 85 deletions(-)
+ create mode 100644 overlay/asteroidos/apps/settings-find-phone.patch
+ create mode 100644 overlay/asteroidos/asteroid-btsyncd/find-phone.patch
+ create mode 100644 overlay/asteroidos/asteroid-launcher/find-phone.patch
+
+diff --git a/devices/fossil-hoki/android-init.nix b/devices/fossil-hoki/android-init.nix
+index cbfc00fe..9909ccfc 100644
+--- a/devices/fossil-hoki/android-init.nix
++++ b/devices/fossil-hoki/android-init.nix
+@@ -11,24 +11,24 @@ let
+   # subsystem setup and the Fossil extras. It must not import the stock
+   # hw/init.rc: the stock /system/bin/init already reads it.
+   initRc = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-android/android-init/android-init/init.rc";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-android/android-init/android-init/init.rc";
+     hash = "sha256-TBa60Z7PdgTjZYECheZYEA/6D/OZwpVx3bU70XwWJHU=";
+   };
+ 
+   platPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-android/android-init/android-init/plat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-android/android-init/android-init/plat_property_contexts";
+     hash = "sha256-Je6T4SOA1vfc8bJOLBRwaBqIW4BCO+akXS7L+P1QYuo=";
+   };
+ 
+   nonplatPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-android/android-init/android-init/nonplat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-android/android-init/android-init/nonplat_property_contexts";
+     hash = "sha256-PkLCQb9VlnKQXqMofCNFB6p2SXxwd06+E8yFAWMLWXY=";
+   };
+ 
+   # ld.config.28.txt from AsteroidOS:
+   # Allows Android binaries to load libraries from /usr/libexec/hal-droid/system/lib
+   ldConfig = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
+     hash = "sha256-7QCh5Q/9QxMEhlcA52ykhPVRsNQZbyPqY7YmBCGGYZE=";
+   };
+ 
+diff --git a/devices/fossil-hoki/audio-modules.nix b/devices/fossil-hoki/audio-modules.nix
+index 7e55e22d..9b74d5c8 100644
+--- a/devices/fossil-hoki/audio-modules.nix
++++ b/devices/fossil-hoki/audio-modules.nix
+@@ -9,7 +9,7 @@ let
+   kernel = config.mobile.boot.stage-1.kernel.package;
+ 
+   # Upstream AsteroidOS recipe:
+-  # https://github.com/AsteroidOS/meta-smartwatch/blob/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki_p.bb
++  # https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki_p.bb
+   audioSrc = pkgs.fetchFromGitHub {
+     owner = "fossil-engineering";
+     repo = "kernel-msm-fossil-extra-cw-audiokernel";
+@@ -20,7 +20,7 @@ let
+   upstreamPatch =
+     name: hash:
+     pkgs.fetchurl {
+-      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki/${name}";
++      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki/${name}";
+       inherit hash;
+     };
+ 
+diff --git a/devices/fossil-hoki/default.nix b/devices/fossil-hoki/default.nix
+index c08c5d82..34b46de1 100644
+--- a/devices/fossil-hoki/default.nix
++++ b/devices/fossil-hoki/default.nix
+@@ -24,9 +24,9 @@ let
+   '';
+ 
+   # Non-graphic feedback (haptics) DRV260X configuration for tactile feedback
+-  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-nemomobile/ngfd/ngfd_git.bbappend
++  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/ngfd/ngfd_git.bbappend
+   hokiNgfdIni = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini";
+     sha256 = "19bzmmhhn526wyqcg163x1hc8czrmxli22m68s07srr4zza9dman";
+   };
+ 
+@@ -590,7 +590,7 @@ in
+   };
+ 
+   # Non-graphic feedback (haptics) DRV260X configuration for tactile feedback
+-  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini
++  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini
+   environment.etc."ngf/51-ffmemless.ini".source = hokiNgfdIni;
+   environment.etc."ngfd/plugins.d/51-ffmemless.ini".source = hokiNgfdIni;
+ 
+@@ -606,9 +606,9 @@ in
+   };
+ 
+   # Near Field Communication (NFC) controller configuration
+-  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf
++  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf
+   environment.etc."libncicore.conf".source = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf";
+     sha256 = "12zg3n0jysy7lczqwh0kl5ccg1ljgidkqazj6i8v2j9k0nckkx29";
+   };
+ 
+diff --git a/devices/fossil-hoki/kernel/default.nix b/devices/fossil-hoki/kernel/default.nix
+index 1fd8c70e..0265765f 100644
+--- a/devices/fossil-hoki/kernel/default.nix
++++ b/devices/fossil-hoki/kernel/default.nix
+@@ -35,8 +35,8 @@
+ # cross compiler from nixos-24.05 (the last channel still shipping 8.5.0).
+ #
+ # Patches 0001-0006 are fetched verbatim from AsteroidOS meta-smartwatch at
+-# rev a24a6ad2e0636afcb2417bb98ed67e269ff4a9af:
+-# https://github.com/AsteroidOS/meta-smartwatch/tree/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-kernel/linux/files
++# rev e599ef3aadd06d9b4faeea71182fbff5c8598dcf:
++# https://github.com/AsteroidOS/meta-smartwatch/tree/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/linux/files
+ # Patch 0007 fixes unconditional pm_qos_remove_request crash in pcm_native.c:
+ # https://github.com/AsteroidOS/meta-smartwatch/pull/344
+ # 90_dtbs-install is ours: this tree has no ARM dtbs_install target.
+@@ -76,7 +76,7 @@ let
+   # Upstream AsteroidOS defconfig for Fossil Gen 6 (hoki):
+   # https://github.com/AsteroidOS/meta-smartwatch/blob/master/meta-hoki/recipes-kernel/linux/linux-hoki/defconfig
+   upstreamDefconfig = fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-kernel/linux/linux-hoki/defconfig";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/linux/linux-hoki/defconfig";
+     sha256 = "0fk14m3h7qdbyjlidifddrsp76j0wgq5wsg86vzisv65s8ha84as";
+   };
+ 
+@@ -85,7 +85,7 @@ let
+   upstreamPatch =
+     name: sha256:
+     fetchurl {
+-      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-hoki/recipes-kernel/linux/files/${name}";
++      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/linux/files/${name}";
+       inherit sha256;
+     };
+ 
+diff --git a/devices/google-aurora/kernel/default.nix b/devices/google-aurora/kernel/default.nix
+index 21be55df..38358a4f 100644
+--- a/devices/google-aurora/kernel/default.nix
++++ b/devices/google-aurora/kernel/default.nix
+@@ -18,9 +18,9 @@ let
+   };
+ 
+   # Upstream AsteroidOS kernel configuration fragment:
+-  # https://github.com/AsteroidOS/meta-smartwatch/blob/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment
++  # https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment
+   sw5100Fragment = fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment";
+     sha256 = "sha256-cE9JRoxl+9gfLlwLmOx38VE/Y92/+CrJGz7woejKLL4=";
+   };
+ 
+diff --git a/devices/oppo-beluga/android-init.nix b/devices/oppo-beluga/android-init.nix
+index 5f0d244c..80bd3015 100644
+--- a/devices/oppo-beluga/android-init.nix
++++ b/devices/oppo-beluga/android-init.nix
+@@ -10,24 +10,24 @@ let
+   # meta-beluga init.rc: the OPPO-specific subsystem setup, HAL services and
+   # vibrator/SDCard bits. It runs Android 9, matching the stock system/vendor.
+   initRc = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-android/android-init/android-init/init.rc";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-android/android-init/android-init/init.rc";
+     hash = "sha256-ARs92MqfqN/5vNA9qEomSqGLBM+w6f4cPwqCvnutzig=";
+   };
+ 
+   platPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-android/android-init/android-init/plat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-android/android-init/android-init/plat_property_contexts";
+     hash = "sha256-Je6T4SOA1vfc8bJOLBRwaBqIW4BCO+akXS7L+P1QYuo=";
+   };
+ 
+   nonplatPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-android/android-init/android-init/nonplat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-android/android-init/android-init/nonplat_property_contexts";
+     hash = "sha256-PkLCQb9VlnKQXqMofCNFB6p2SXxwd06+E8yFAWMLWXY=";
+   };
+ 
+   # ld.config.28.txt from AsteroidOS meta-beluga:
+   # Allows Android binaries to load libraries from /usr/libexec/hal-droid/system/lib
+   ldConfig = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
+     hash = "sha256-7QCh5Q/9QxMEhlcA52ykhPVRsNQZbyPqY7YmBCGGYZE=";
+   };
+ 
+diff --git a/devices/oppo-beluga/kernel/default.nix b/devices/oppo-beluga/kernel/default.nix
+index b55e3c0b..47ce782e 100644
+--- a/devices/oppo-beluga/kernel/default.nix
++++ b/devices/oppo-beluga/kernel/default.nix
+@@ -15,7 +15,7 @@
+ 
+ # OPPO Watch (beluga) uses the 4.9 msm8909w vendor kernel from AsteroidOS
+ # meta-smartwatch. The recipe inherits kernel-gcc8; gcc >= 13 does not boot.
+-# Source: https://github.com/AsteroidOS/meta-smartwatch/tree/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-kernel/linux
++# Source: https://github.com/AsteroidOS/meta-smartwatch/tree/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-kernel/linux
+ let
+   # Same pinned GCC 8 cross compiler used by the hoki vendor kernel.
+   pkgsGcc8 = import (builtins.fetchGit {
+@@ -36,7 +36,7 @@ let
+     stdenv = stdenvGcc8;
+   };
+ 
+-  asteroidos = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/a24a6ad2e0636afcb2417bb98ed67e269ff4a9af/meta-beluga/recipes-kernel/linux";
++  asteroidos = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-kernel/linux";
+ 
+   upstreamDefconfig = fetchurl {
+     url = "${asteroidos}/linux-beluga/defconfig";
+diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix
+index 44d61d82..68770f56 100644
+--- a/overlay/asteroidos/apps/default.nix
++++ b/overlay/asteroidos/apps/default.nix
+@@ -44,9 +44,11 @@
+       ./settings-bluetooth-labels.patch
+       ./settings-power-wifi-policy.patch
+       ./settings-display-policy.patch
++      # PR #155 at 265a3b86f437a6293ec2612eb74a06e19a03d64f.
++      ./settings-find-phone.patch
+     ];
+-    rev = "1ff3d88eceb2dead34778b1f06d76de24f19cc53";
+-    hash = "sha256-EtgaVRXRrYqOUKRLuXI3ZggW1A7VRFaN/VJUF3KF98U=";
++    rev = "97d80bf14793f7d0565ec03cc0e7831beae81565";
++    hash = "sha256-M2sHxpwglF2z+l1FY3sqecIVD5Jyzp1cXCyIDpWmg7w=";
+     postPatch = ''
+       # Restore engineering English for the connect-failure StatusPage.
+       substituteInPlace src/qml/WiFiConnectionDialog.qml \
+diff --git a/overlay/asteroidos/apps/settings-find-phone.patch b/overlay/asteroidos/apps/settings-find-phone.patch
+new file mode 100644
+index 00000000..319b7c7d
+--- /dev/null
++++ b/overlay/asteroidos/apps/settings-find-phone.patch
+@@ -0,0 +1,29 @@
++diff --git a/src/qml/QuickPanelPage.qml b/src/qml/QuickPanelPage.qml
++index d01712c4..f28a7c47 100644
++--- a/src/qml/QuickPanelPage.qml
+++++ b/src/qml/QuickPanelPage.qml
++@@ -51,6 +51,7 @@ Item {
++             "aodToggle",
++             "powerOffToggle",
++             "rebootToggle",
+++            "findPhoneButton",
++             "musicButton",
++             "flashlightButton"
++         ]
++@@ -71,6 +72,7 @@ Item {
++             "aodToggle": true,
++             "powerOffToggle": true,
++             "rebootToggle": true,
+++            "findPhoneButton": true,
++             "musicButton": false,
++             "flashlightButton": false
++         }
++@@ -131,6 +133,8 @@ Item {
++         toggleOptions["powerOffToggle"] = ({ name: qsTrId("id-toggle-power-off"), icon: "ios-power-outline"});
++         //% "Reboot"
++         toggleOptions["rebootToggle"] = ({ name: qsTrId("id-toggle-reboot"), icon: "ios-sync"});
+++        //% "Find Phone"
+++        toggleOptions["findPhoneButton"] = ({ name: qsTrId("id-toggle-find-phone"), icon: "ios-phone-portrait"});
++         //% "Music"
++         toggleOptions["musicButton"] = ({ name: qsTrId("id-toggle-music"), icon: "ios-musical-notes-outline"});
++         //% "Flashlight"
+diff --git a/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch b/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch
+index 7f5da005..14eebd2c 100644
+--- a/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch
++++ b/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch
+@@ -18,8 +18,8 @@ index 758b697..4ff5042 100644
+  )
+  
+  add_executable(asteroid-btsyncd ${SRC} ${HEADERS})
+-diff --git a/src/advertisement.cpp b/src/advertisement.cpp
+-index 019f16a..9df9581 100644
++diff --git a/src/application.cpp b/src/application.cpp
++index e37e3f4..5cc4800 100644
+ --- a/src/application.cpp
+ +++ b/src/application.cpp
+ @@ -23,6 +23,7 @@
+@@ -30,10 +30,10 @@ index 019f16a..9df9581 100644
+  
+  #include <QDBusMetaType>
+  
+-@@ -37,6 +38,7 @@ Application::Application(QDBusConnection bus, QObject *parent) : QObject(parent)
+-     addService(new ScreenshotService(4, bus));
++@@ -38,6 +39,7 @@ Application::Application(QDBusConnection bus, QObject *parent) : QObject(parent)
+      addService(new TimeService(5, bus));
+-     addService(new FindPhoneService(6, bus));
++     m_findPhoneService = new FindPhoneService(6, bus);
++     addService(m_findPhoneService);
+ +    addService(new AppBridgeService(7, bus));
+  
+      qDBusRegisterMetaType<InterfaceList>();
+@@ -52,22 +52,19 @@ index bed5e28..8f28a72 100644
+ +
+  #endif // COMMON_H
+ diff --git a/src/main.cpp b/src/main.cpp
+-index 3c472d5..fce35a0 100644
++index 6e4d27a..a2672bd 100644
+ --- a/src/main.cpp
+ +++ b/src/main.cpp
+-@@ -42,11 +42,12 @@ int main(int argc, char **argv)
++@@ -43,6 +43,12 @@ int main(int argc, char **argv)
+          fprintf(stderr, "Cannot connect to the D-Bus session bus.\n");
+          return 2;
+      }
+--    /* if (!bus.registerService(SERVICE_NAME)) {
+--        fprintf(stderr, "%s\n",
+ +    if (!QDBusConnection::systemBus().registerService(SERVICE_NAME)) {
+-+        fprintf(stderr, "Failed to register D-Bus service %s: %s\n",
+-+                SERVICE_NAME,
+-                 qPrintable(QDBusConnection::systemBus().lastError().message()));
+-         exit(1);
+--    } */
+++        fprintf(stderr, "Failed to register D-Bus service %s: %s\n", SERVICE_NAME,
+++                qPrintable(QDBusConnection::systemBus().lastError().message()));
+++        return 1;
+ +    }
+- 
+++
+      Application app;
+      Advertisement advert;
++     BlueZManager bm(app.getPath(), advert.getPath());
+diff --git a/overlay/asteroidos/asteroid-btsyncd/default.nix b/overlay/asteroidos/asteroid-btsyncd/default.nix
+index db6d3224..c1e0bb2b 100644
+--- a/overlay/asteroidos/asteroid-btsyncd/default.nix
++++ b/overlay/asteroidos/asteroid-btsyncd/default.nix
+@@ -2,7 +2,6 @@
+   lib,
+   stdenv,
+   fetchFromGitHub,
+-  fetchpatch,
+   cmake,
+   pkg-config,
+   systemd,
+@@ -35,10 +34,8 @@ stdenv.mkDerivation {
+   # Companion phone app protocol (Gadgetbridge): https://codeberg.org/Freeyourgadget/Gadgetbridge
+   patches = [
+     # Add the Find Phone GATT service and D-Bus endpoint.
+-    (fetchpatch {
+-      url = "https://github.com/AsteroidOS/asteroid-btsyncd/pull/46.diff";
+-      hash = "sha256-jOwLRozbiMjawsUyQin6G66svBzlLlUNpBsWHntGWkw=";
+-    })
++    # PR #46 at 2835a6d43e7a161a5c7822de2df7f96cfa66e9cc.
++    ./find-phone.patch
+     # Generic App Bridge GATT service and D-Bus interface for remote camera and sensor sync
+     ./app-bridge.patch
+   ];
+diff --git a/overlay/asteroidos/asteroid-btsyncd/find-phone.patch b/overlay/asteroidos/asteroid-btsyncd/find-phone.patch
+new file mode 100644
+index 00000000..de46ca27
+--- /dev/null
++++ b/overlay/asteroidos/asteroid-btsyncd/find-phone.patch
+@@ -0,0 +1,288 @@
++diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
++index 662aa0a..758b697 100644
++--- a/src/CMakeLists.txt
+++++ b/src/CMakeLists.txt
++@@ -18,6 +18,7 @@ set(
++ 	ancs.cpp
++ 	ancs_notification.cpp
++ 	cts.cpp
+++	findphoneservice.cpp
++ )
++ set(
++ 	HEADERS
++@@ -40,6 +41,7 @@ set(
++ 	ancs.h
++ 	ancs_notification.h
++ 	cts.h
+++	findphoneservice.h
++ )
++ 
++ add_executable(asteroid-btsyncd ${SRC} ${HEADERS})
++diff --git a/src/application.cpp b/src/application.cpp
++index e0a45e7..e37e3f4 100644
++--- a/src/application.cpp
+++++ b/src/application.cpp
++@@ -22,6 +22,7 @@
++ #include "batteryservice.h"
++ #include "screenshotservice.h"
++ #include "timeservice.h"
+++#include "findphoneservice.h"
++ 
++ #include <QDBusMetaType>
++ 
++@@ -35,6 +36,8 @@ Application::Application(QDBusConnection bus, QObject *parent) : QObject(parent)
++     addService(new BatteryService(3, bus));
++     addService(new ScreenshotService(4, bus));
++     addService(new TimeService(5, bus));
+++    m_findPhoneService = new FindPhoneService(6, bus);
+++    addService(m_findPhoneService);
++ 
++     qDBusRegisterMetaType<InterfaceList>();
++     qDBusRegisterMetaType<ManagedObjectList>();
++@@ -52,6 +55,11 @@ void Application::addService(Service *service)
++     mServices.append(service);
++ }
++ 
+++FindPhoneService *Application::getFindPhoneService()
+++{
+++    return m_findPhoneService;
+++}
+++
++ /* Exposed slots */
++ ManagedObjectList Application::GetManagedObjects()
++ {
++diff --git a/src/application.h b/src/application.h
++index 4a3d16d..60462bb 100644
++--- a/src/application.h
+++++ b/src/application.h
++@@ -24,6 +24,7 @@
++ #include <QString>
++ 
++ #include "service.h"
+++#include "findphoneservice.h"
++ #include "common.h"
++ 
++ typedef QMap<QString, QVariantMap> InterfaceList;
++@@ -40,10 +41,12 @@ public:
++     Application(QDBusConnection bus = QDBusConnection::systemBus(), QObject *parent = 0);
++     QDBusObjectPath getPath();
++     void addService(Service *service);
+++    FindPhoneService *getFindPhoneService();
++ 
++ private:
++     QString mPath;
++     QList<Service *> mServices;
+++    FindPhoneService *m_findPhoneService;
++ 
++ public slots:
++     ManagedObjectList GetManagedObjects();
++diff --git a/src/common.h b/src/common.h
++index 97475b9..bed5e28 100644
++--- a/src/common.h
+++++ b/src/common.h
++@@ -74,4 +74,7 @@
++ #define TIME_UUID         "00005071-0000-0000-0000-00A57E401D05"
++ #define TIME_SET_UUID     "00005001-0000-0000-0000-00A57E401D05"
++ 
+++#define FINDPHONE_UUID      "0000F071-0000-0000-0000-00A57E401D05"
+++#define FINDPHONE_RING_UUID "0000F001-0000-0000-0000-00A57E401D05"
+++
++ #endif // COMMON_H
++diff --git a/src/findphoneservice.cpp b/src/findphoneservice.cpp
++new file mode 100644
++index 0000000..5016454
++--- /dev/null
+++++ b/src/findphoneservice.cpp
++@@ -0,0 +1,75 @@
+++/*
+++ * Copyright (C) 2026 AsteroidOS
+++ *
+++ * This program is free software: you can redistribute it and/or modify
+++ * it under the terms of the GNU General Public License as published by
+++ * the Free Software Foundation, either version 3 of the License, or
+++ * (at your option) any later version.
+++ */
+++
+++#include "findphoneservice.h"
+++#include <QDebug>
+++#include <QDBusMessage>
+++
+++FindPhoneRingChrc::FindPhoneRingChrc(QDBusConnection bus, int index, Service *service)
+++    : Characteristic(bus, index, FINDPHONE_RING_UUID,
+++                     {"encrypt-authenticated-notify"},
+++                     service)
+++{
+++    m_value.resize(1);
+++    connect(this, SIGNAL(valueChanged()), this, SLOT(emitPropertiesChanged()));
+++}
+++
+++void FindPhoneRingChrc::sendRingCommand(bool ring)
+++{
+++    /* This is a command, not a state: the phone owns looping, timing out and
+++     * stopping, so always notify even when the value did not change. */
+++    m_value[0] = ring ? 1 : 0;
+++    emit valueChanged();
+++    qDebug() << "FindPhone: Sent ring command" << (ring ? "ON" : "OFF");
+++}
+++
+++void FindPhoneRingChrc::emitPropertiesChanged()
+++{
+++    QDBusConnection connection = QDBusConnection::systemBus();
+++    QDBusMessage message = QDBusMessage::createSignal(getPath().path(),
+++                                                      "org.freedesktop.DBus.Properties",
+++                                                      "PropertiesChanged");
+++
+++    QVariantMap changedProperties;
+++    changedProperties[QStringLiteral("Value")] = QVariant(m_value);
+++
+++    QList<QVariant> arguments;
+++    arguments << QVariant(GATT_CHRC_IFACE) << QVariant(changedProperties) << QVariant(QStringList());
+++    message.setArguments(arguments);
+++
+++    if (!connection.send(message)) {
+++        qDebug() << "FindPhone: Failed to send DBus property notification signal";
+++    }
+++}
+++
+++FindPhoneService::FindPhoneService(int index, QDBusConnection bus, QObject *parent)
+++    : Service(bus, index, FINDPHONE_UUID, parent)
+++{
+++    m_ringChrc = new FindPhoneRingChrc(bus, 0, this);
+++    addCharacteristic(m_ringChrc);
+++}
+++
+++void FindPhoneService::sendRingCommand(bool ring)
+++{
+++    if (m_ringChrc) {
+++        m_ringChrc->sendRingCommand(ring);
+++    }
+++}
+++
+++FindPhone::FindPhone(FindPhoneService *service, QObject *parent)
+++    : QObject(parent), m_service(service)
+++{
+++}
+++
+++void FindPhone::ringPhone(bool ring)
+++{
+++    if (m_service) {
+++        m_service->sendRingCommand(ring);
+++    }
+++}
++diff --git a/src/findphoneservice.h b/src/findphoneservice.h
++new file mode 100644
++index 0000000..4473629
++--- /dev/null
+++++ b/src/findphoneservice.h
++@@ -0,0 +1,69 @@
+++/*
+++ * Copyright (C) 2026 AsteroidOS
+++ *
+++ * This program is free software: you can redistribute it and/or modify
+++ * it under the terms of the GNU General Public License as published by
+++ * the Free Software Foundation, either version 3 of the License, or
+++ * (at your option) any later version.
+++ */
+++
+++#ifndef FINDPHONESERVICE_H
+++#define FINDPHONESERVICE_H
+++
+++#include <QObject>
+++#include <QDBusConnection>
+++#include "service.h"
+++#include "characteristic.h"
+++#include "common.h"
+++
+++class FindPhoneRingChrc : public Characteristic
+++{
+++    Q_OBJECT
+++    Q_PROPERTY(QByteArray Value READ getValue NOTIFY valueChanged)
+++public:
+++    FindPhoneRingChrc(QDBusConnection bus, int index, Service *service);
+++
+++public slots:
+++    void StartNotify() {}
+++    void StopNotify() {}
+++    void sendRingCommand(bool ring);
+++
+++signals:
+++    void valueChanged();
+++
+++private slots:
+++    void emitPropertiesChanged();
+++
+++private:
+++    QByteArray m_value;
+++    QByteArray getValue() { return m_value; }
+++};
+++
+++class FindPhoneService : public Service
+++{
+++    Q_OBJECT
+++public:
+++    explicit FindPhoneService(int index, QDBusConnection bus, QObject *parent = nullptr);
+++
+++    void sendRingCommand(bool ring);
+++
+++private:
+++    FindPhoneRingChrc *m_ringChrc;
+++};
+++
+++/* Small façade exposed on the session bus for the launcher. */
+++class FindPhone : public QObject
+++{
+++    Q_OBJECT
+++    Q_CLASSINFO("D-Bus Interface", "org.asteroidos.btsyncd.FindPhone")
+++public:
+++    explicit FindPhone(FindPhoneService *service, QObject *parent = nullptr);
+++
+++public slots:
+++    void ringPhone(bool ring);
+++
+++private:
+++    FindPhoneService *m_service;
+++};
+++
+++#endif // FINDPHONESERVICE_H
++diff --git a/src/main.cpp b/src/main.cpp
++index 3c472d5..6e4d27a 100644
++--- a/src/main.cpp
+++++ b/src/main.cpp
++@@ -25,6 +25,7 @@
++ #include "application.h"
++ #include "advertisement.h"
++ #include "bluezmanager.h"
+++#include "findphoneservice.h"
++ 
++ int main(int argc, char **argv)
++ {
++@@ -42,16 +43,23 @@ int main(int argc, char **argv)
++         fprintf(stderr, "Cannot connect to the D-Bus session bus.\n");
++         return 2;
++     }
++-    /* if (!bus.registerService(SERVICE_NAME)) {
++-        fprintf(stderr, "%s\n",
++-                qPrintable(QDBusConnection::systemBus().lastError().message()));
++-        exit(1);
++-    } */
++-
++     Application app;
++     Advertisement advert;
++     BlueZManager bm(app.getPath(), advert.getPath());
++ 
+++    FindPhone findPhone(app.getFindPhoneService());
+++    QDBusConnection sessionBus = QDBusConnection::sessionBus();
+++    if (!sessionBus.registerService(SERVICE_NAME)) {
+++        fprintf(stderr, "%s\n", qPrintable(sessionBus.lastError().message()));
+++        return 1;
+++    }
+++    if (!sessionBus.registerObject(QStringLiteral("/org/asteroidos/btsyncd/findphone"),
+++                                   &findPhone, QDBusConnection::ExportAllSlots)) {
+++        fprintf(stderr, "Cannot register FindPhone on the session bus: %s\n",
+++                qPrintable(sessionBus.lastError().message()));
+++        return 1;
+++    }
+++
++     qcoreapp.exec();
++     return 0;
++ }
+diff --git a/overlay/asteroidos/asteroid-btsyncd/find-phone.sh b/overlay/asteroidos/asteroid-btsyncd/find-phone.sh
+index d34883f4..3bee68e2 100644
+--- a/overlay/asteroidos/asteroid-btsyncd/find-phone.sh
++++ b/overlay/asteroidos/asteroid-btsyncd/find-phone.sh
+@@ -1,37 +1,14 @@
+ #!/bin/sh
+ set -e
+ 
+-DEST="org.asteroidos.btsyncd"
+-OBJECT="/org/asteroidos/btsyncd/findphone"
+-INTERFACE="org.asteroidos.btsyncd.FindPhone"
+-
+-usage() {
+-    echo "Usage: find-phone [toggle|start|stop|status]"
+-    exit 1
+-}
+-
+-case "$1" in
+-    ""|toggle)
+-        busctl call "$DEST" "$OBJECT" "$INTERFACE" toggleRing 2>/dev/null || \
+-        gdbus call --system --dest "$DEST" --object-path "$OBJECT" --method "$INTERFACE.toggleRing" 2>/dev/null || \
+-        dbus-send --system --print-reply --dest="$DEST" "$OBJECT" "$INTERFACE.toggleRing"
+-        ;;
+-    start|on|ring)
+-        busctl call "$DEST" "$OBJECT" "$INTERFACE" ringPhone b true 2>/dev/null || \
+-        gdbus call --system --dest "$DEST" --object-path "$OBJECT" --method "$INTERFACE.ringPhone" true 2>/dev/null || \
+-        dbus-send --system --print-reply --dest="$DEST" "$OBJECT" "$INTERFACE.ringPhone" boolean:true
+-        ;;
+-    stop|off|silence)
+-        busctl call "$DEST" "$OBJECT" "$INTERFACE" ringPhone b false 2>/dev/null || \
+-        gdbus call --system --dest "$DEST" --object-path "$OBJECT" --method "$INTERFACE.ringPhone" false 2>/dev/null || \
+-        dbus-send --system --print-reply --dest="$DEST" "$OBJECT" "$INTERFACE.ringPhone" boolean:false
+-        ;;
+-    status)
+-        busctl call "$DEST" "$OBJECT" "$INTERFACE" isRinging 2>/dev/null || \
+-        gdbus call --system --dest "$DEST" --object-path "$OBJECT" --method "$INTERFACE.isRinging" 2>/dev/null || \
+-        dbus-send --system --print-reply --dest="$DEST" "$OBJECT" "$INTERFACE.isRinging"
+-        ;;
++case "${1:-start}" in
++    toggle|start|on|ring) ring=true ;;
++    stop|off|silence) ring=false ;;
+     *)
+-        usage
++        echo "Usage: find-phone [start|stop]" >&2
++        exit 1
+         ;;
+ esac
++
++exec busctl --user call org.asteroidos.btsyncd /org/asteroidos/btsyncd/findphone \
++    org.asteroidos.btsyncd.FindPhone ringPhone b "$ring"
+diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
+index 0218c664..90da5bf7 100644
+--- a/overlay/asteroidos/asteroid-launcher/default.nix
++++ b/overlay/asteroidos/asteroid-launcher/default.nix
+@@ -65,11 +65,9 @@ stdenv.mkDerivation {
+     # Whole-scene rotation and rotated input mapping (PR #314, includes #299).
+     ./wrist-rotation.patch
+     ./first-run-wrist.patch
+-    # Find Phone button rings the paired phone on each tap
+-    (fetchpatch {
+-      url = "https://github.com/AsteroidOS/asteroid-launcher/pull/315.diff";
+-      hash = "sha256-c61SEFD9PbCDf4HsCZzy02y60pmKwX9IYemFvrry6Tg=";
+-    })
++    # Tap to ring the paired phone and hold to stop ringing.
++    # PR #315 at f1aee3c0fedbdf48846c02b1d32dff447dc43817.
++    ./find-phone.patch
+     # Tip for first-time tutorial indicating long press skips the guide
+     # Upstream PR: https://github.com/AsteroidOS/asteroid-launcher/pull/310
+     (fetchpatch {
+diff --git a/overlay/asteroidos/asteroid-launcher/find-phone.patch b/overlay/asteroidos/asteroid-launcher/find-phone.patch
+new file mode 100644
+index 00000000..479f24fd
+--- /dev/null
++++ b/overlay/asteroidos/asteroid-launcher/find-phone.patch
+@@ -0,0 +1,78 @@
++diff --git a/src/qml/quickpanel/QuickPanel.qml b/src/qml/quickpanel/QuickPanel.qml
++index dc09842..6ef26fd 100644
++--- a/src/qml/quickpanel/QuickPanel.qml
+++++ b/src/qml/quickpanel/QuickPanel.qml
++@@ -191,7 +191,7 @@ Item {
++     ConfigurationValue {
++         id: sliderToggles
++         key: "/desktop/asteroid/quickpanel/slider"
++-        defaultValue: ["brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "cinemaToggle", "aodToggle", "powerOffToggle", "rebootToggle", "musicButton", "flashlightButton"]
+++        defaultValue: ["brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "cinemaToggle", "aodToggle", "powerOffToggle", "rebootToggle", "findPhoneButton", "musicButton", "flashlightButton"]
++     }
++ 
++     ConfigurationValue {
++@@ -209,6 +209,7 @@ Item {
++             "aodToggle": true,
++             "powerOffToggle": true,
++             "rebootToggle": true,
+++            "findPhoneButton": true,
++             "musicButton": false,
++             "flashlightButton": false
++         }
++@@ -368,6 +369,7 @@ Item {
++             "cinemaToggle": cinemaToggleComponent,
++             "aodToggle": aodToggleComponent,
++             "powerOffToggle": powerOffToggleComponent,
+++            "findPhoneButton": findPhoneButtonComponent,
++             "rebootToggle": rebootToggleComponent,
++             "musicButton": musicButtonComponent,
++             "flashlightButton": flashlightButtonComponent
++@@ -972,6 +974,48 @@ Item {
++         }
++     }
++ 
+++    Component {
+++        id: findPhoneButtonComponent
+++        QuickPanelToggle {
+++            id: findPhoneButton
+++            icon: "ios-phone-portrait"
+++            enabled: phoneStatus.connected
+++            opacity: enabled ? 1.0 : 0.3
+++
+++            // Tracks whether the current press became a long press, so the
+++            // release does not also start a ring.
+++            property bool longPressed: false
+++
+++            BluetoothStatus {
+++                id: phoneStatus
+++            }
+++
+++            DBusInterface {
+++                id: findPhoneDbus
+++                service: "org.asteroidos.btsyncd"
+++                path: "/org/asteroidos/btsyncd/findphone"
+++                iface: "org.asteroidos.btsyncd.FindPhone"
+++                bus: DBus.SessionBus
+++            }
+++
+++            onPressed: longPressed = false
+++
+++            // The phone owns looping and timing out the alarm, but a long press
+++            // lets the user stop it from the watch.
+++            onPressAndHold: {
+++                longPressed = true
+++                findPhoneDbus.call("ringPhone", [false])
+++            }
+++
+++            onClicked: {
+++                // btsyncd treats this as a command and always notifies, so a
+++                // single tap starts a new ring even if one is already active.
+++                if (!longPressed)
+++                    findPhoneDbus.call("ringPhone", [true])
+++            }
+++        }
+++    }
+++
++     Component {
++         id: powerOffToggleComponent
++         QuickPanelToggle {
+diff --git a/overlay/asteroidos/default.nix b/overlay/asteroidos/default.nix
+index dd873d69..7fc57044 100644
+--- a/overlay/asteroidos/default.nix
++++ b/overlay/asteroidos/default.nix
+@@ -20,8 +20,8 @@ rec {
+   # (udev rules, unit files, patches) instead of vendoring them.
+   metaAsteroidSrc = pkgs.fetchgit {
+     url = "https://github.com/AsteroidOS/meta-asteroid";
+-    rev = "362c4ca7262e3b6fcb34698004c254bc1e5ca1c7";
+-    hash = "sha256-ESsn3jshDBAqymdmbKcsvICg+MK0rTVs2Z1WB8t03Tk=";
++    rev = "b1d57b6cd3c7f1158dde34915db98dce1d994830";
++    hash = "sha256-5j+Fh8lX7jv/QHxTtPUjakUmFm/7qMIvym4ivKCKTkw=";
+   };
+   meta-asteroid-src = metaAsteroidSrc;
+ 
+diff --git a/overlay/asteroidos/qml-asteroid/default.nix b/overlay/asteroidos/qml-asteroid/default.nix
+index 4df50532..4970371a 100644
+--- a/overlay/asteroidos/qml-asteroid/default.nix
++++ b/overlay/asteroidos/qml-asteroid/default.nix
+@@ -18,8 +18,8 @@ stdenv.mkDerivation {
+   src = fetchFromGitHub {
+     owner = "AsteroidOS";
+     repo = "qml-asteroid";
+-    rev = "c1905485d4aa22f964273e93a62ef23c27a7754b";
+-    hash = "sha256-OCLDp4f9+9krUGYORYOsnettQTQGtMBb2Ech52wdhJI=";
++    rev = "63bf89d77c8ab05a5296a32885f520256df65614";
++    hash = "sha256-b8IvkdCGKFQWXxiBzHpBowbHz3BB37eibrievhSfMzg=";
+   };
+ 
+   strictDeps = true;
+-- 
+2.56.1
+
