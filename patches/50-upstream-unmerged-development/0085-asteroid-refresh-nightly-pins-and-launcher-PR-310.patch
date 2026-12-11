@@ -219,7 +219,7 @@ index 36380741..a5610387 100644
      # Upstream PR: https://github.com/AsteroidOS/asteroid-launcher/pull/310
      (fetchpatch {
        url = "https://github.com/AsteroidOS/asteroid-launcher/pull/310.patch";
--      hash = "sha256-x4QE1eq+Bs21JrBRdqj5Q812c77/KsVPWOF3mfUx+WY=";
+-      hash = "sha256-zFU7CbI4YqPSDWirkhUW5wxYwYLi0rft2AxwJ7TGqMg=";
 +      hash = "sha256-9zvtNuw6hhKzdBnL+INVxqKMaCjPzL2M8XDgP5qHles=";
      })
      # App-branded notification preview and view improvements
