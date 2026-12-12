@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Sat, 12 Dec 2026 17:15:39 +1100
+Subject: [PATCH] asteroid: update source pins to current upstream revisions
+
+---
+ overlay/asteroidos/apps/default.nix              | 8 ++++----
+ overlay/asteroidos/asteroid-launcher/default.nix | 4 ++--
+ overlay/asteroidos/default.nix                   | 4 ++--
+ overlay/msm-fb-refresher/default.nix             | 4 ++--
+ 4 files changed, 10 insertions(+), 10 deletions(-)
+
+diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix
+index 68770f56..720b84da 100644
+--- a/overlay/asteroidos/apps/default.nix
++++ b/overlay/asteroidos/apps/default.nix
+@@ -23,8 +23,8 @@
+   alarmclock = mkAsteroidApp {
+     name = "alarmclock";
+     desc = "Wake-up alarm application for AsteroidOS";
+-    rev = "e0e457442380edb4877a5aef224d156a1ca8b0a5";
+-    hash = "sha256-6L1N9t2v/yyMuOL9A+slMIB2i2buiucYDnB4oQgK67M=";
++    rev = "3247c71bd1ed1ac09ff0051353d93add53e3e248";
++    hash = "sha256-4aBe1OjknofdgS4qWvJQDJepi2fQ40RhQ7li5TqBSeE=";
+   };
+ 
+   calculator = mkAsteroidApp {
+@@ -47,8 +47,8 @@
+       # PR #155 at 265a3b86f437a6293ec2612eb74a06e19a03d64f.
+       ./settings-find-phone.patch
+     ];
+-    rev = "97d80bf14793f7d0565ec03cc0e7831beae81565";
+-    hash = "sha256-M2sHxpwglF2z+l1FY3sqecIVD5Jyzp1cXCyIDpWmg7w=";
++    rev = "54a6760b405b5266066e99c2bfdef12bf5116c20";
++    hash = "sha256-N7MyOJUV16sSlR72vkQXZeKa59Tr6BEzJHu7FYBqYUU=";
+     postPatch = ''
+       # Restore engineering English for the connect-failure StatusPage.
+       substituteInPlace src/qml/WiFiConnectionDialog.qml \
+diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
+index 90da5bf7..fc197734 100644
+--- a/overlay/asteroidos/asteroid-launcher/default.nix
++++ b/overlay/asteroidos/asteroid-launcher/default.nix
+@@ -33,8 +33,8 @@ stdenv.mkDerivation {
+   src = fetchFromGitHub {
+     owner = "AsteroidOS";
+     repo = "asteroid-launcher";
+-    rev = "09d275c8889baf72556e98822cd8074d15dc029b";
+-    hash = "sha256-e+rgPTFQnGqE0vCDDSF4VmJAgFiQ/SP8JVGHquJdxdU=";
++    rev = "afa1afce66ff4927c85c2e37a063a34ca0a6824e";
++    hash = "sha256-DKOAzuz9eDbHNpks+LsyqC76Lm7v20W9RBXPhOReaWk=";
+   };
+ 
+   strictDeps = true;
+diff --git a/overlay/asteroidos/default.nix b/overlay/asteroidos/default.nix
+index 7fc57044..78608ba3 100644
+--- a/overlay/asteroidos/default.nix
++++ b/overlay/asteroidos/default.nix
+@@ -20,8 +20,8 @@ rec {
+   # (udev rules, unit files, patches) instead of vendoring them.
+   metaAsteroidSrc = pkgs.fetchgit {
+     url = "https://github.com/AsteroidOS/meta-asteroid";
+-    rev = "b1d57b6cd3c7f1158dde34915db98dce1d994830";
+-    hash = "sha256-5j+Fh8lX7jv/QHxTtPUjakUmFm/7qMIvym4ivKCKTkw=";
++    rev = "d26e010d35cd31adb8444cbd93aaac8a01ed29ce";
++    hash = "sha256-wvxlZgPWN9QTlcLG0a+Sm3NX/qUua7ShOiIlxIpG3ZQ=";
+   };
+   meta-asteroid-src = metaAsteroidSrc;
+ 
+diff --git a/overlay/msm-fb-refresher/default.nix b/overlay/msm-fb-refresher/default.nix
+index d7959274..31b07c9a 100644
+--- a/overlay/msm-fb-refresher/default.nix
++++ b/overlay/msm-fb-refresher/default.nix
+@@ -11,8 +11,8 @@ stdenv.mkDerivation rec {
+   src = fetchFromGitHub {
+     owner = "AsteroidOS";
+     repo = "msm-fb-refresher";
+-    rev = "b89cca860f9c37e71b3fbd5ae53c4e8d521e1de8";
+-    sha256 = "sha256-7IqaUQvw3Ae48Qm/Z9ZirsAA/KHmXYU/mWIplZanHGE=";
++    rev = "8a8378ab0108357908d51ecd5d92d22c7d549018";
++    sha256 = "sha256-edYOc4NHpC9FF38rwIdNz6Dp6SyKfA9TpuTIoDqQutw=";
+   };
+ 
+   buildPhase = ''
+-- 
+2.56.1
+

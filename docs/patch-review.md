@@ -4,12 +4,14 @@
 
 | Source | Revision |
 | --- | --- |
-| `nixpkgs-unstable` (flake & npins) | `9215894a320ddc5c43b6bae70a5aee66b7fe061a` |
+| `nixpkgs-unstable` (flake & npins) | `aa994752b26810444f71141fd14eb427c0748824` |
 | `deploy-rs` | `56ceacc7431bf090cfdb7ac397b95bc0c5d47f9a` |
-| [meta-asteroid](https://github.com/AsteroidOS/meta-asteroid) | `b1d57b6cd3c7f1158dde34915db98dce1d994830` |
+| [meta-asteroid](https://github.com/AsteroidOS/meta-asteroid) | `d26e010d35cd31adb8444cbd93aaac8a01ed29ce` |
 | [meta-smartwatch](https://github.com/AsteroidOS/meta-smartwatch) | `e599ef3aadd06d9b4faeea71182fbff5c8598dcf` |
-| Launcher (with rotation and [Find Phone PR #315](https://github.com/AsteroidOS/asteroid-launcher/pull/315)) | `09d275c8889baf72556e98822cd8074d15dc029b` |
-| Settings (with wrist rotation and [Find Phone PR #155](https://github.com/AsteroidOS/asteroid-settings/pull/155)) | `97d80bf14793f7d0565ec03cc0e7831beae81565` |
+| [asteroid-alarmclock](https://github.com/AsteroidOS/asteroid-alarmclock) | `3247c71bd1ed1ac09ff0051353d93add53e3e248` |
+| Launcher (with rotation and [Find Phone PR #315](https://github.com/AsteroidOS/asteroid-launcher/pull/315)) | `afa1afce66ff4927c85c2e37a063a34ca0a6824e` |
+| Settings (with wrist rotation and [Find Phone PR #155](https://github.com/AsteroidOS/asteroid-settings/pull/155)) | `54a6760b405b5266066e99c2bfdef12bf5116c20` |
+| [msm-fb-refresher](https://github.com/AsteroidOS/msm-fb-refresher) | `8a8378ab0108357908d51ecd5d92d22c7d549018` |
 | `qml-asteroid` | `63bf89d77c8ab05a5296a32885f520256df65614` |
 | `asteroid-btsyncd` (with [Find Phone PR #46](https://github.com/AsteroidOS/asteroid-btsyncd/pull/46)) | `e14fbcd9a157f0988204e874b03f6f800f89d645` |
 
