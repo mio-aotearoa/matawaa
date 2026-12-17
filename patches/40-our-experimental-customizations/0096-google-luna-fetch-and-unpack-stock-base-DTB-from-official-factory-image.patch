@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Thu, 17 Dec 2026 22:16:40 +1100
+Subject: [PATCH 1/1] google-luna: fetch and unpack stock base DTB from
+ official factory image
+
+---
+ devices/google-luna/default.nix   |  5 ++--
+ devices/google-luna/stock-dtb.nix | 42 +++++++++++++++++++++++++++++++
+ 2 files changed, 45 insertions(+), 2 deletions(-)
+ create mode 100644 devices/google-luna/stock-dtb.nix
+
+diff --git a/devices/google-luna/default.nix b/devices/google-luna/default.nix
+index 4a4790e4..5c3745eb 100644
+--- a/devices/google-luna/default.nix
++++ b/devices/google-luna/default.nix
+@@ -7,6 +7,7 @@
+ 
+ let
+   cfg = config.mobile.hardware.pixelWatch3;
++  stockDtb = pkgs.callPackage ./stock-dtb.nix { };
+   upstream = pkgs.callPackage ./upstream.nix { };
+   kernel = pkgs.callPackage ./kernel.nix {
+     inherit upstream;
+@@ -36,8 +37,8 @@ in
+   options.mobile.hardware.pixelWatch3 = {
+     vendorDtb = lib.mkOption {
+       type = lib.types.nullOr lib.types.path;
+-      default = null;
+-      description = "Base DTB extracted from the stock Luna vendor_kernel_boot image.";
++      default = stockDtb;
++      description = "Base DTB for the Luna boot images. By default it is unpacked from the official stock Luna factory image.";
+     };
+     vendorModules = lib.mkOption {
+       type = lib.types.package;
+diff --git a/devices/google-luna/stock-dtb.nix b/devices/google-luna/stock-dtb.nix
+new file mode 100644
+index 00000000..eedc64f2
+--- /dev/null
++++ b/devices/google-luna/stock-dtb.nix
+@@ -0,0 +1,42 @@
++{ pkgs }:
++
++let
++  # Google Pixel Watch 3 (LTE) factory image AW2A.240903.001.A3.
++  factoryImage = pkgs.fetchurl {
++    url = "https://dl.google.com/dl/android/aosp/seluna-aw2a.240903.001.a3-factory-ca36e721.zip";
++    hash = "sha256-yjbnIUkZaAE7qBKEXeQxyeQY87EaIpRl4QWu8j9ewJ4=";
++  };
++in
++pkgs.runCommand "google-luna-stock.dtb"
++  {
++    nativeBuildInputs = [
++      pkgs.python3
++      pkgs.unzip
++    ];
++  }
++  ''
++        mkdir work
++        unzip -p ${factoryImage} 'seluna-aw2a.240903.001.a3/image-seluna-aw2a.240903.001.a3.zip' > work/image.zip
++        unzip -p work/image.zip vendor_kernel_boot.img > work/vendor_kernel_boot.img
++        rm work/image.zip
++        python3 - work/vendor_kernel_boot.img "$out" <<'PY'
++    import struct
++    import sys
++
++    data = open(sys.argv[1], "rb").read()
++    magic, version, page_size, _kernel_addr, _ramdisk_addr, vendor_ramdisk_size = (
++        struct.unpack_from("<8sIIIII", data, 0)
++    )
++    if magic != b"VNDRBOOT" or version != 4:
++        raise SystemExit("google-luna: unexpected vendor_kernel_boot header")
++    offset = 8 + 20 + 2048 + 4 + 16
++    _header_size, dtb_size = struct.unpack_from("<II", data, offset)
++    offset += 8
++    _dtb_addr, = struct.unpack_from("<Q", data, offset)
++    start = page_size + ((vendor_ramdisk_size + page_size - 1) // page_size) * page_size
++    dtb = data[start:start + dtb_size]
++    if dtb[:4] != b"\xd0\r\xfe\xed":
++        raise SystemExit("google-luna: vendor_kernel_boot does not contain a DTB")
++    open(sys.argv[2], "wb").write(dtb)
++    PY
++  ''

@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matawaa Bot <bot@matawaa.local>
+Date: Thu, 17 Dec 2026 12:16:58 +1100
+Subject: [PATCH] google-luna: create modules.cer for kernel module aggregator
+
+---
+ devices/google-luna/kernel.nix | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/devices/google-luna/kernel.nix b/devices/google-luna/kernel.nix
+index cdfe703c..b1e0f1c0 100644
+--- a/devices/google-luna/kernel.nix
++++ b/devices/google-luna/kernel.nix
+@@ -98,6 +98,7 @@ in
+   postInstall = ''
+     cp "$buildRoot/arch/arm64/boot/Image" "$out/Image"
+     cp "$buildRoot/Module.symvers" "$out/Module.symvers"
++    touch "$out/lib/modules/5.15.148/modules.cer"
+     source ${./build-vendor-modules.sh}
+   '';
+ }).overrideAttrs
+-- 
+2.56.1
+

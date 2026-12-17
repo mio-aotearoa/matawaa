@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matawaa Bot <bot@matawaa.local>
+Date: Thu, 17 Dec 2026 12:20:00 +1100
+Subject: [PATCH] google-luna: set mmap rnd bits max in defconfig
+
+---
+ devices/google-luna/kernel.nix | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/devices/google-luna/kernel.nix b/devices/google-luna/kernel.nix
+index 5bf93e73..a19eb1bf 100644
+--- a/devices/google-luna/kernel.nix
++++ b/devices/google-luna/kernel.nix
+@@ -34,7 +34,9 @@ let
+       --disable WERROR --disable LTO_CLANG_THIN --disable LTO_CLANG_FULL \
+       --disable LTO_CLANG --enable LTO_NONE --disable CFI_CLANG \
+       --disable LOCALVERSION_AUTO --set-str LOCALVERSION "" \
+-      --set-str CMDLINE ${lib.escapeShellArg commandLine}
++      --set-str CMDLINE ${lib.escapeShellArg commandLine} \
++      --set-val ARCH_MMAP_RND_BITS_MAX 24 \
++      --set-val ARCH_MMAP_RND_COMPAT_BITS_MAX 16
+     cp .config "$out"
+   '';
+ in
+-- 
+2.56.1
+

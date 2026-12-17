@@ -8,19 +8,10 @@ Build the kernel and its vendor modules with:
 nix build .#nixosConfigurations.google-luna.config.mobile.boot.stage-1.kernel.package
 ```
 
-The Android header-v4 images need a base DTB extracted from the stock Luna `vendor_kernel_boot.img`. The assembly checks the vendor modules against the kernel's module-layout CRC and produces `boot.img`, `vendor_kernel_boot.img`, `init_boot.img` and `userdata.img`. It uses the stock DTBO from the device. The initial module list comes from the Wi-Fi port and can be overridden with `mobile.hardware.pixelWatch3.earlyModules`.
+The Android header-v4 images need a base DTB from the stock Luna `vendor_kernel_boot.img`. The build fetches the official Pixel Watch 3 (LTE) factory image and unpacks that DTB automatically. The assembly checks the vendor modules against the kernel's module-layout CRC and produces `boot.img`, `vendor_kernel_boot.img`, `init_boot.img` and `userdata.img`. It uses the stock DTBO from the device. The initial module list comes from the Wi-Fi port and can be overridden with `mobile.hardware.pixelWatch3.earlyModules`.
 
 ```sh
-LUNA_DTB=/absolute/path/to/luna.dtb nix build --impure --expr '
-  let
-    flake = builtins.getFlake ("git+file://" + toString ./.);
-    luna = flake.nixosConfigurations.google-luna.extendModules {
-      modules = [{
-        mobile.hardware.pixelWatch3.vendorDtb = builtins.path {
-          path = builtins.getEnv "LUNA_DTB";
-          name = "luna.dtb";
-        };
-      }];
-    };
-  in luna.config.mobile.outputs.android.android-fastboot-images'
+nix build .#nixosConfigurations.google-luna.config.mobile.outputs.android.android-fastboot-images
 ```
+
+To replace the default DTB, override `mobile.hardware.pixelWatch3.vendorDtb` with `builtins.path` from a local file.
