@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Fri, 18 Dec 2026 13:07:29 +1100
+Subject: [PATCH 1/1] google-luna: create per-module .cer files for vendor
+ modules
+
+---
+ devices/google-luna/build-vendor-modules.sh | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/devices/google-luna/build-vendor-modules.sh b/devices/google-luna/build-vendor-modules.sh
+index 0c098c76..a1d85d0a 100644
+--- a/devices/google-luna/build-vendor-modules.sh
++++ b/devices/google-luna/build-vendor-modules.sh
+@@ -87,3 +87,6 @@ vendorDestination="$vendorModules/lib/modules/$modDirVersion/vendor"
+ mkdir -p "$vendorDestination"
+ find "$vendorSource" "$kernelSource/drivers/power/supply/qcom" -name '*.ko' -type f \
+   -exec cp --update=none-fail -t "$vendorDestination" {} +
++for ko in "$vendorDestination"/*.ko; do
++  touch "$ko.cer"
++done
