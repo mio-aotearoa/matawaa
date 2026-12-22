@@ -1,17 +1,285 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mio <mio-aotearoa@mio19.uk>
 Date: Sat, 12 Dec 2026 17:15:39 +1100
-Subject: [PATCH] asteroid: update source pins to current upstream revisions
+Subject: [PATCH 1/1] asteroid: update source pins to current upstream
+ revisions
 
 ---
- overlay/asteroidos/apps/default.nix              | 8 ++++----
- overlay/asteroidos/asteroid-launcher/default.nix | 4 ++--
- overlay/asteroidos/default.nix                   | 4 ++--
- overlay/msm-fb-refresher/default.nix             | 4 ++--
- 4 files changed, 10 insertions(+), 10 deletions(-)
+ devices/fossil-hoki/android-init.nix          | 10 ++++----
+ devices/fossil-hoki/audio-modules.nix         |  4 ++--
+ devices/fossil-hoki/default.nix               | 11 ++++-----
+ devices/fossil-hoki/kernel/default.nix        |  8 +++----
+ devices/google-aurora/kernel/default.nix      |  4 ++--
+ devices/oppo-beluga/android-init.nix          |  8 +++----
+ devices/oppo-beluga/kernel/default.nix        |  4 ++--
+ examples/asteroid/asteroid-desktop.nix        | 19 +++++++++++++--
+ overlay/asteroidos/apps/default.nix           | 24 +++++++++----------
+ .../asteroidos/asteroid-launcher/default.nix  |  4 ++--
+ overlay/asteroidos/community-apps/default.nix |  4 ++--
+ overlay/asteroidos/default.nix                |  4 ++--
+ overlay/asteroidos/sensorfw/default.nix       |  1 +
+ overlay/cross-compile.nix                     |  1 +
+ overlay/msm-fb-refresher/default.nix          |  4 ++--
+ 15 files changed, 63 insertions(+), 47 deletions(-)
 
+diff --git a/devices/fossil-hoki/android-init.nix b/devices/fossil-hoki/android-init.nix
+index 9909ccfc..96333e18 100644
+--- a/devices/fossil-hoki/android-init.nix
++++ b/devices/fossil-hoki/android-init.nix
+@@ -11,24 +11,24 @@ let
+   # subsystem setup and the Fossil extras. It must not import the stock
+   # hw/init.rc: the stock /system/bin/init already reads it.
+   initRc = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-android/android-init/android-init/init.rc";
+-    hash = "sha256-TBa60Z7PdgTjZYECheZYEA/6D/OZwpVx3bU70XwWJHU=";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-android/android-init/android-init/init.rc";
++    hash = "sha256-0k2DvUWYZTzPTWWhXTD9DsBG5MrPMMtHRwPyZ7E24eU=";
+   };
+ 
+   platPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-android/android-init/android-init/plat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-android/android-init/android-init/plat_property_contexts";
+     hash = "sha256-Je6T4SOA1vfc8bJOLBRwaBqIW4BCO+akXS7L+P1QYuo=";
+   };
+ 
+   nonplatPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-android/android-init/android-init/nonplat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-android/android-init/android-init/nonplat_property_contexts";
+     hash = "sha256-PkLCQb9VlnKQXqMofCNFB6p2SXxwd06+E8yFAWMLWXY=";
+   };
+ 
+   # ld.config.28.txt from AsteroidOS:
+   # Allows Android binaries to load libraries from /usr/libexec/hal-droid/system/lib
+   ldConfig = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
+     hash = "sha256-7QCh5Q/9QxMEhlcA52ykhPVRsNQZbyPqY7YmBCGGYZE=";
+   };
+ 
+diff --git a/devices/fossil-hoki/audio-modules.nix b/devices/fossil-hoki/audio-modules.nix
+index 9b74d5c8..48fa63e6 100644
+--- a/devices/fossil-hoki/audio-modules.nix
++++ b/devices/fossil-hoki/audio-modules.nix
+@@ -9,7 +9,7 @@ let
+   kernel = config.mobile.boot.stage-1.kernel.package;
+ 
+   # Upstream AsteroidOS recipe:
+-  # https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki_p.bb
++  # https://github.com/AsteroidOS/meta-smartwatch/blob/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki_p.bb
+   audioSrc = pkgs.fetchFromGitHub {
+     owner = "fossil-engineering";
+     repo = "kernel-msm-fossil-extra-cw-audiokernel";
+@@ -20,7 +20,7 @@ let
+   upstreamPatch =
+     name: hash:
+     pkgs.fetchurl {
+-      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki/${name}";
++      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-kernel/modules/linux-audio-modules-hoki/${name}";
+       inherit hash;
+     };
+ 
+diff --git a/devices/fossil-hoki/default.nix b/devices/fossil-hoki/default.nix
+index 34b46de1..cf721ae5 100644
+--- a/devices/fossil-hoki/default.nix
++++ b/devices/fossil-hoki/default.nix
+@@ -24,9 +24,9 @@ let
+   '';
+ 
+   # Non-graphic feedback (haptics) DRV260X configuration for tactile feedback
+-  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/ngfd/ngfd_git.bbappend
++  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-nemomobile/ngfd/ngfd_git.bbappend
+   hokiNgfdIni = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini";
+     sha256 = "19bzmmhhn526wyqcg163x1hc8czrmxli22m68s07srr4zza9dman";
+   };
+ 
+@@ -384,7 +384,6 @@ in
+     cp ${pkgs.writeText "10-platform.conf" ''
+       EGL_PLATFORM=hwcomposer
+       QT_QPA_PLATFORM=hwcomposer
+-      QT_ENABLE_GLYPH_CACHE_WORKAROUND=true
+       QT_GSTREAMER_CAMERABIN_SRC=droidcamsrc
+     ''} ./var/lib/environment/compositor/10-platform.conf
+ 
+@@ -590,7 +589,7 @@ in
+   };
+ 
+   # Non-graphic feedback (haptics) DRV260X configuration for tactile feedback
+-  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini
++  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-nemomobile/ngfd/ngfd/51-ffmemless.ini
+   environment.etc."ngf/51-ffmemless.ini".source = hokiNgfdIni;
+   environment.etc."ngfd/plugins.d/51-ffmemless.ini".source = hokiNgfdIni;
+ 
+@@ -606,9 +605,9 @@ in
+   };
+ 
+   # Near Field Communication (NFC) controller configuration
+-  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf
++  # Upstream reference: https://github.com/AsteroidOS/meta-smartwatch/blob/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf
+   environment.etc."libncicore.conf".source = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-nemomobile/libnci/libncicore/libncicore.conf";
+     sha256 = "12zg3n0jysy7lczqwh0kl5ccg1ljgidkqazj6i8v2j9k0nckkx29";
+   };
+ 
+diff --git a/devices/fossil-hoki/kernel/default.nix b/devices/fossil-hoki/kernel/default.nix
+index 0265765f..1efb9e20 100644
+--- a/devices/fossil-hoki/kernel/default.nix
++++ b/devices/fossil-hoki/kernel/default.nix
+@@ -35,8 +35,8 @@
+ # cross compiler from nixos-24.05 (the last channel still shipping 8.5.0).
+ #
+ # Patches 0001-0006 are fetched verbatim from AsteroidOS meta-smartwatch at
+-# rev e599ef3aadd06d9b4faeea71182fbff5c8598dcf:
+-# https://github.com/AsteroidOS/meta-smartwatch/tree/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/linux/files
++# rev db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9:
++# https://github.com/AsteroidOS/meta-smartwatch/tree/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-kernel/linux/files
+ # Patch 0007 fixes unconditional pm_qos_remove_request crash in pcm_native.c:
+ # https://github.com/AsteroidOS/meta-smartwatch/pull/344
+ # 90_dtbs-install is ours: this tree has no ARM dtbs_install target.
+@@ -76,7 +76,7 @@ let
+   # Upstream AsteroidOS defconfig for Fossil Gen 6 (hoki):
+   # https://github.com/AsteroidOS/meta-smartwatch/blob/master/meta-hoki/recipes-kernel/linux/linux-hoki/defconfig
+   upstreamDefconfig = fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/linux/linux-hoki/defconfig";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-kernel/linux/linux-hoki/defconfig";
+     sha256 = "0fk14m3h7qdbyjlidifddrsp76j0wgq5wsg86vzisv65s8ha84as";
+   };
+ 
+@@ -85,7 +85,7 @@ let
+   upstreamPatch =
+     name: sha256:
+     fetchurl {
+-      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-hoki/recipes-kernel/linux/files/${name}";
++      url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-kernel/linux/files/${name}";
+       inherit sha256;
+     };
+ 
+diff --git a/devices/google-aurora/kernel/default.nix b/devices/google-aurora/kernel/default.nix
+index 38358a4f..6709bd0f 100644
+--- a/devices/google-aurora/kernel/default.nix
++++ b/devices/google-aurora/kernel/default.nix
+@@ -18,9 +18,9 @@ let
+   };
+ 
+   # Upstream AsteroidOS kernel configuration fragment:
+-  # https://github.com/AsteroidOS/meta-smartwatch/blob/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment
++  # https://github.com/AsteroidOS/meta-smartwatch/blob/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment
+   sw5100Fragment = fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-aurora/recipes-kernel/linux/linux-aurora/sw5100.fragment";
+     sha256 = "sha256-cE9JRoxl+9gfLlwLmOx38VE/Y92/+CrJGz7woejKLL4=";
+   };
+ 
+diff --git a/devices/oppo-beluga/android-init.nix b/devices/oppo-beluga/android-init.nix
+index 80bd3015..074884a9 100644
+--- a/devices/oppo-beluga/android-init.nix
++++ b/devices/oppo-beluga/android-init.nix
+@@ -10,24 +10,24 @@ let
+   # meta-beluga init.rc: the OPPO-specific subsystem setup, HAL services and
+   # vibrator/SDCard bits. It runs Android 9, matching the stock system/vendor.
+   initRc = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-android/android-init/android-init/init.rc";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-android/android-init/android-init/init.rc";
+     hash = "sha256-ARs92MqfqN/5vNA9qEomSqGLBM+w6f4cPwqCvnutzig=";
+   };
+ 
+   platPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-android/android-init/android-init/plat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-android/android-init/android-init/plat_property_contexts";
+     hash = "sha256-Je6T4SOA1vfc8bJOLBRwaBqIW4BCO+akXS7L+P1QYuo=";
+   };
+ 
+   nonplatPropertyContexts = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-android/android-init/android-init/nonplat_property_contexts";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-android/android-init/android-init/nonplat_property_contexts";
+     hash = "sha256-PkLCQb9VlnKQXqMofCNFB6p2SXxwd06+E8yFAWMLWXY=";
+   };
+ 
+   # ld.config.28.txt from AsteroidOS meta-beluga:
+   # Allows Android binaries to load libraries from /usr/libexec/hal-droid/system/lib
+   ldConfig = pkgs.fetchurl {
+-    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-core/initrdscripts/initramfs-scripts-android/ld.config.28.txt";
+     hash = "sha256-7QCh5Q/9QxMEhlcA52ykhPVRsNQZbyPqY7YmBCGGYZE=";
+   };
+ 
+diff --git a/devices/oppo-beluga/kernel/default.nix b/devices/oppo-beluga/kernel/default.nix
+index 47ce782e..0ef0a2eb 100644
+--- a/devices/oppo-beluga/kernel/default.nix
++++ b/devices/oppo-beluga/kernel/default.nix
+@@ -15,7 +15,7 @@
+ 
+ # OPPO Watch (beluga) uses the 4.9 msm8909w vendor kernel from AsteroidOS
+ # meta-smartwatch. The recipe inherits kernel-gcc8; gcc >= 13 does not boot.
+-# Source: https://github.com/AsteroidOS/meta-smartwatch/tree/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-kernel/linux
++# Source: https://github.com/AsteroidOS/meta-smartwatch/tree/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-kernel/linux
+ let
+   # Same pinned GCC 8 cross compiler used by the hoki vendor kernel.
+   pkgsGcc8 = import (builtins.fetchGit {
+@@ -36,7 +36,7 @@ let
+     stdenv = stdenvGcc8;
+   };
+ 
+-  asteroidos = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/e599ef3aadd06d9b4faeea71182fbff5c8598dcf/meta-beluga/recipes-kernel/linux";
++  asteroidos = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-beluga/recipes-kernel/linux";
+ 
+   upstreamDefconfig = fetchurl {
+     url = "${asteroidos}/linux-beluga/defconfig";
+diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
+index 7ed0dced..a0894dd0 100644
+--- a/examples/asteroid/asteroid-desktop.nix
++++ b/examples/asteroid/asteroid-desktop.nix
+@@ -63,6 +63,12 @@ let
+     else
+       pkgs.asteroid.sensorfw;
+ 
++  # Upstream meta-hoki enables SpO2 on the LifeQ sensor (Android type 65561).
++  hokiSensorfwConfig = pkgs.fetchurl {
++    url = "https://raw.githubusercontent.com/AsteroidOS/meta-smartwatch/db797c528e6ba70e58ea2fd950f3a2c9f8e02cb9/meta-hoki/recipes-nemomobile/sensorfw/sensorfw/60-hoki.conf";
++    hash = "sha256-rbpnAfkBsrSbQSo1fBe/aT8p2IIvvGlVh0200jtrPoo=";
++  };
++
+   # Upstream asteroid-launcher_git.bb installs a seeded notification database
+   # into the ceres user's privileged data directory.
+   # https://github.com/AsteroidOS/meta-asteroid/tree/master/recipes-asteroid/asteroid-launcher/asteroid-launcher/Notifications
+@@ -278,6 +284,8 @@ in
+         unitConfig.ConditionUser = "!root";
+         environment = config.environment.variables // {
+           PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
++          QT_QPA_PLATFORM = lib.mkForce "wayland-egl";
++          QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
+         };
+       };
+ 
+@@ -591,7 +599,15 @@ in
+           ''
+         else
+           "${sensorfwPackage}/etc/sensorfw/primaryuse.conf";
+-      environment.etc."sensorfw/sensord.conf.d".source = "${sensorfwPackage}/etc/sensorfw/sensord.conf.d";
++      environment.etc."sensorfw/sensord.conf.d".source =
++        if config.mobile.device.name == "fossil-hoki" then
++          pkgs.runCommand "hoki-sensorfw-sensord-conf" { } ''
++            cp -r "${sensorfwPackage}/etc/sensorfw/sensord.conf.d" "$out"
++            chmod -R u+w "$out"
++            cp ${hokiSensorfwConfig} "$out/60-hoki.conf"
++          ''
++        else
++          "${sensorfwPackage}/etc/sensorfw/sensord.conf.d";
+       environment.etc."xdg/QtProject/Sensors.conf".source =
+         "${pkgs.qt6.qtsensors}/etc/xdg/QtProject/Sensors.conf";
+ 
+@@ -1006,7 +1022,6 @@ in
+             # On modern mainline targets, use eglfs on DRM/KMS.
+             EGL_PLATFORM = if isLegacy then "hwcomposer" else "eglfs";
+             QT_QPA_PLATFORM = if isLegacy then "hwcomposer" else "eglfs";
+-            QT_ENABLE_GLYPH_CACHE_WORKAROUND = "true";
+             QT_GSTREAMER_CAMERABIN_SRC = "droidcamsrc";
+             # Direct Qt diagnostic logs to stderr/launcher.log instead of hidden journal
+             QT_FORCE_STDERR_LOGGING = "1";
 diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix
-index 68770f56..720b84da 100644
+index 68770f56..ed810994 100644
 --- a/overlay/asteroidos/apps/default.nix
 +++ b/overlay/asteroidos/apps/default.nix
 @@ -23,8 +23,8 @@
@@ -31,13 +299,53 @@ index 68770f56..720b84da 100644
      ];
 -    rev = "97d80bf14793f7d0565ec03cc0e7831beae81565";
 -    hash = "sha256-M2sHxpwglF2z+l1FY3sqecIVD5Jyzp1cXCyIDpWmg7w=";
-+    rev = "54a6760b405b5266066e99c2bfdef12bf5116c20";
-+    hash = "sha256-N7MyOJUV16sSlR72vkQXZeKa59Tr6BEzJHu7FYBqYUU=";
++    rev = "20fd1bf46d0a35329b800b969fa638a11a2e15bc";
++    hash = "sha256-ICT+L3XSl21vhRtIzNTUk3YRtahqdkwxTT8qAXiCLfQ=";
      postPatch = ''
        # Restore engineering English for the connect-failure StatusPage.
        substituteInPlace src/qml/WiFiConnectionDialog.qml \
+@@ -136,15 +136,15 @@
+   compass = mkAsteroidApp {
+     name = "compass";
+     desc = "Sensor-driven compass application for smartwatches";
+-    rev = "b42ba9117c2f281fcbbb14e11f07e36f558e727f";
+-    hash = "sha256-RpZ5CqmXAYujI8cBih9lWQK7+KIBvKqVuEbfvLAPWZQ=";
++    rev = "6a5d229d3ffc960ab5369dd692b2b8e73e993d52";
++    hash = "sha256-zpruKoWYk67oRDsewyJSU32MtpeFiMzICytJUyvkuCg=";
+   };
+ 
+   flashlight = mkAsteroidApp {
+     name = "flashlight";
+     desc = "Full-screen high-brightness torch utility";
+-    rev = "dd9dc0b09bf2a15ab91cff5d2d2865a2f8a324d2";
+-    hash = "sha256-uU0XeoOLDmUW7doFN8iWLd+jmusmjqGj+OZ6UeVb0SA=";
++    rev = "d8a01a6a38ff9d95411643f1a388af99a3f0c77d";
++    hash = "sha256-J2tmvrW19+v4tZWloXMMc6K7eb3eQPNiIIwiBMvyZrI=";
+   };
+ 
+   calendar = mkAsteroidApp {
+@@ -157,15 +157,15 @@
+   diamonds = mkAsteroidApp {
+     name = "diamonds";
+     desc = "2048-like puzzle game designed for smartwatches";
+-    rev = "4e47a6c89b7158f4a0b1c8664aea21d182a08d00";
+-    hash = "sha256-MOgAfnna8M/nc6TbchRVk4zbcBiqdWHefwIQAHk3eGc=";
++    rev = "857f870dfaccb90c8c0fb4176788bf294b2e1ca8";
++    hash = "sha256-t7PYjRnKfjv9FyDodkZPzOBgZoBHoOv2IkqjAeX7TA4=";
+   };
+ 
+   hrm = mkAsteroidApp {
+     name = "hrm";
+     desc = "Heart rate monitor application using optical sensors";
+-    rev = "994abab76ca5591140de9452a079e123af5fa03f";
+-    hash = "sha256-hCequOMLfXXK6AMb7udQZZDDnFAkJGGaL2tP/Bn5bMc=";
++    rev = "cbf8d8c5316d819b46a03804a5c63c0fdfd2b2b0";
++    hash = "sha256-rwB0TXDoPZwLa+4hyGDIjX8kTmW9ChQhzj+5/9dIb1c=";
+   };
+ 
+   camera = mkAsteroidApp {
 diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
-index 90da5bf7..fc197734 100644
+index 90da5bf7..0ca7751d 100644
 --- a/overlay/asteroidos/asteroid-launcher/default.nix
 +++ b/overlay/asteroidos/asteroid-launcher/default.nix
 @@ -33,8 +33,8 @@ stdenv.mkDerivation {
@@ -46,13 +354,28 @@ index 90da5bf7..fc197734 100644
      repo = "asteroid-launcher";
 -    rev = "09d275c8889baf72556e98822cd8074d15dc029b";
 -    hash = "sha256-e+rgPTFQnGqE0vCDDSF4VmJAgFiQ/SP8JVGHquJdxdU=";
-+    rev = "afa1afce66ff4927c85c2e37a063a34ca0a6824e";
-+    hash = "sha256-DKOAzuz9eDbHNpks+LsyqC76Lm7v20W9RBXPhOReaWk=";
++    rev = "7333a98e267aed22d341d62f7338e351a4d09b2c";
++    hash = "sha256-Kd7cE24bsk93jJTTasb6/aQNqOnLKusyAB/l+jnchM8=";
    };
  
    strictDeps = true;
+diff --git a/overlay/asteroidos/community-apps/default.nix b/overlay/asteroidos/community-apps/default.nix
+index ab571403..fb487640 100644
+--- a/overlay/asteroidos/community-apps/default.nix
++++ b/overlay/asteroidos/community-apps/default.nix
+@@ -26,8 +26,8 @@ rec {
+     src = fetchFromGitHub {
+       owner = "AsteroidOS";
+       repo = "unofficial-watchfaces";
+-      rev = "2556cfec0133f669d9e0f695340becaaf21f9912";
+-      hash = "sha256-7kA+zBnZxZlemq7jDXW/o+gKoDXYZyDhYd6/C4l4yKo=";
++      rev = "9e3098a12e8e1c9d3a75d1d69ecf7bf154b680ca";
++      hash = "sha256-m+4FIl8BZUhhQppgkdt5oMlGG/fCDKShYacinr7svX4=";
+     };
+ 
+     installPhase = ''
 diff --git a/overlay/asteroidos/default.nix b/overlay/asteroidos/default.nix
-index 7fc57044..78608ba3 100644
+index 7fc57044..f6ebd835 100644
 --- a/overlay/asteroidos/default.nix
 +++ b/overlay/asteroidos/default.nix
 @@ -20,8 +20,8 @@ rec {
@@ -61,11 +384,35 @@ index 7fc57044..78608ba3 100644
      url = "https://github.com/AsteroidOS/meta-asteroid";
 -    rev = "b1d57b6cd3c7f1158dde34915db98dce1d994830";
 -    hash = "sha256-5j+Fh8lX7jv/QHxTtPUjakUmFm/7qMIvym4ivKCKTkw=";
-+    rev = "d26e010d35cd31adb8444cbd93aaac8a01ed29ce";
-+    hash = "sha256-wvxlZgPWN9QTlcLG0a+Sm3NX/qUua7ShOiIlxIpG3ZQ=";
++    rev = "33762c9a68306a9e421b42979b28a5fa5379e49b";
++    hash = "sha256-gnn2SQHu0K7LMhhmLB9qY0aQpExhtQ27W+aqj425zXE=";
    };
    meta-asteroid-src = metaAsteroidSrc;
  
+diff --git a/overlay/asteroidos/sensorfw/default.nix b/overlay/asteroidos/sensorfw/default.nix
+index 7c2105e6..ea6b3eb4 100644
+--- a/overlay/asteroidos/sensorfw/default.nix
++++ b/overlay/asteroidos/sensorfw/default.nix
+@@ -37,6 +37,7 @@ stdenv.mkDerivation {
+     "${metaAsteroidSrc}/recipes-nemomobile/sensorfw/files/0005-Fix-compilation-when-hybris-is-used.patch"
+     "${metaAsteroidSrc}/recipes-nemomobile/sensorfw/files/0006-hybrisadaptor-Queue-erroneous-events-too.patch"
+     "${metaAsteroidSrc}/recipes-nemomobile/sensorfw/files/0007-qt-api-Fix-synchronous-D-Bus-calls-on-Qt-6.patch"
++    "${metaAsteroidSrc}/recipes-nemomobile/sensorfw/files/0008-Add-blood-oxygen-saturation-SpO2-sensor-with-hybris-.patch"
+   ];
+ 
+   strictDeps = true;
+diff --git a/overlay/cross-compile.nix b/overlay/cross-compile.nix
+index cddfca39..49a28647 100644
+--- a/overlay/cross-compile.nix
++++ b/overlay/cross-compile.nix
+@@ -155,6 +155,7 @@ else
+             "${final.meta-asteroid-src}/recipes-qt/qt6/qtsensors/0002-Add-heart-rate-monitor-sensor-with-sensorfw-backend.patch"
+             "${final.meta-asteroid-src}/recipes-qt/qt6/qtsensors/0003-Add-step-counter-sensor-with-sensorfw-backend.patch"
+             "${final.meta-asteroid-src}/recipes-qt/qt6/qtsensors/0004-Add-sensorfw-backend-for-pressure-sensor.patch"
++            "${final.meta-asteroid-src}/recipes-qt/qt6/qtsensors/0005-Add-blood-oxygen-saturation-SpO2-sensor-with-sensorf.patch"
+           ];
+         });
+         qtconnectivity = addCrossQuickTools qsuper.qtconnectivity;
 diff --git a/overlay/msm-fb-refresher/default.nix b/overlay/msm-fb-refresher/default.nix
 index d7959274..31b07c9a 100644
 --- a/overlay/msm-fb-refresher/default.nix
@@ -81,6 +428,3 @@ index d7959274..31b07c9a 100644
    };
  
    buildPhase = ''
--- 
-2.56.1
-

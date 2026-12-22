@@ -1,15 +1,15 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mio <mio@mio19.uk>
 Date: Mon, 9 Nov 2026 10:55:54 +1100
-Subject: [PATCH] overlay: integrate smartwatch packages and cross-compilation
- fixes
+Subject: [PATCH 1/1] overlay: integrate smartwatch packages and
+ cross-compilation fixes
 
 ---
  modules/cross-workarounds.nix |  55 +++----
- overlay/cross-compile.nix     | 286 ++++++++++++++++++++++++++++++++++
+ overlay/cross-compile.nix     | 290 ++++++++++++++++++++++++++++++++++
  overlay/default.nix           |   8 +
  overlay/overlay.nix           |  48 +++++-
- 4 files changed, 357 insertions(+), 40 deletions(-)
+ 4 files changed, 361 insertions(+), 40 deletions(-)
  create mode 100644 overlay/cross-compile.nix
  create mode 100644 overlay/default.nix
 
@@ -82,10 +82,10 @@ index 185117de..9d894d94 100644
  ])
 diff --git a/overlay/cross-compile.nix b/overlay/cross-compile.nix
 new file mode 100644
-index 00000000..7dfa7fa3
+index 00000000..cddfca39
 --- /dev/null
 +++ b/overlay/cross-compile.nix
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,290 @@
 +# Overlays and package workarounds that only make sense during cross-compilation.
 +#
 +# When building natively, this overlay selects vendored Qt 6.11 for matching
@@ -97,6 +97,17 @@ index 00000000..7dfa7fa3
 +  superStdenv = super.stdenv or null;
 +  isCross =
 +    superStdenv != null && superStdenv.buildPlatform.system != superStdenv.hostPlatform.system;
++  # libtool relinks the libcanberra-multi plugin before make install creates
++  # the libcanberra.so symlink, so the linker cannot resolve -lcanberra with
++  # current binutils. Pre-create the symlink from the build tree. This also
++  # applies to the native buildPackages stage of a cross build, where
++  # isCross is false; apply it in both branches.
++  libcanberraPatched = super.libcanberra.overrideAttrs (old: {
++    preInstall = (old.preInstall or "") + ''
++      mkdir -p $out/lib
++      ln -sf "$PWD/src/.libs/libcanberra.so.0.2.5" "$out/lib/libcanberra.so"
++    '';
++  });
 +in
 +if !isCross then
 +  {
@@ -104,6 +115,7 @@ index 00000000..7dfa7fa3
 +    # target Qt libraries during cross compilation. Their dependencies and
 +    # toolchains still come from the current Nixpkgs package set.
 +    qt6 = final.callPackage ./vendor/qt-6.11 { };
++    libcanberra = libcanberraPatched;
 +  }
 +else
 +  let
@@ -125,15 +137,7 @@ index 00000000..7dfa7fa3
 +      enableParallelBuilding = false;
 +    });
 +
-+    # libtool relinks the libcanberra-multi plugin before make install creates
-+    # the libcanberra.so symlink, so the linker cannot resolve -lcanberra with
-+    # current binutils. Pre-create the symlink from the build tree.
-+    libcanberra = super.libcanberra.overrideAttrs (old: {
-+      preInstall = (old.preInstall or "") + ''
-+        mkdir -p $out/lib
-+        ln -sf "$PWD/src/.libs/libcanberra.so.0.2.5" "$out/lib/libcanberra.so"
-+      '';
-+    });
++    libcanberra = libcanberraPatched;
 +
 +    # libmad 0.16.5 uses a lowercase CMake boolean operator in its ARM path.
 +    # Correct the syntax while retaining upstream's disabled assembly branch.

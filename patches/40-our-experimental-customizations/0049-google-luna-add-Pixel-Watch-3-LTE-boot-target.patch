@@ -1,18 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mio <mio-aotearoa@mio19.uk>
 Date: Fri, 11 Dec 2026 12:20:56 +1100
-Subject: [PATCH] google-luna: add experimental Pixel Watch 3 LTE boot target
+Subject: [PATCH 1/1] google-luna: add experimental Pixel Watch 3 LTE boot
+ target
 
 ---
- devices/google-luna/boot.nix                |  94 +++++++++++++++
- devices/google-luna/build-vendor-modules.sh |  89 ++++++++++++++
- devices/google-luna/default.nix             | 108 +++++++++++++++++
- devices/google-luna/kernel.nix              | 108 +++++++++++++++++
- devices/google-luna/modules.load            | 126 ++++++++++++++++++++
- devices/google-luna/upstream.nix            |   8 ++
- devices/google-luna/vendor-modules.nix      |  35 ++++++
- devices/google-luna/vendor-sources.json     |  86 +++++++++++++
- 8 files changed, 654 insertions(+)
+ devices/google-luna/boot.nix                | 183 ++++++++++++++++++++
+ devices/google-luna/build-vendor-modules.sh |  89 ++++++++++
+ devices/google-luna/default.nix             | 122 +++++++++++++
+ devices/google-luna/kernel.nix              | 108 ++++++++++++
+ devices/google-luna/modules.load            | 126 ++++++++++++++
+ devices/google-luna/upstream.nix            |   8 +
+ devices/google-luna/vendor-modules.nix      |  35 ++++
+ devices/google-luna/vendor-sources.json     |  86 +++++++++
+ 8 files changed, 757 insertions(+)
  create mode 100644 devices/google-luna/boot.nix
  create mode 100644 devices/google-luna/build-vendor-modules.sh
  create mode 100644 devices/google-luna/default.nix
@@ -24,10 +25,10 @@ Subject: [PATCH] google-luna: add experimental Pixel Watch 3 LTE boot target
 
 diff --git a/devices/google-luna/boot.nix b/devices/google-luna/boot.nix
 new file mode 100644
-index 00000000..5d7f0358
+index 00000000..24a6d1c6
 --- /dev/null
 +++ b/devices/google-luna/boot.nix
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,183 @@
 +{
 +  pkgs,
 +  kernel,
@@ -42,6 +43,96 @@ index 00000000..5d7f0358
 +  host = pkgs.buildPackages;
 +  files = "${upstream}/meta-sol/recipes-bsp/sol-boot-images/files";
 +  mkbootimg = "${host.python3}/bin/python3 ${files}/mkbootimg-aosp/mkbootimg.py";
++  busybox = pkgs.pkgsStatic.busybox;
++  initramfsInit = host.writeText "luna-initramfs-init" ''
++    #!/bin/busybox sh
++    export PATH=/bin
++
++    mkdir -p /proc /sys /dev /mnt /run
++    mount -t proc proc /proc
++    mount -t sysfs sysfs /sys
++    mount -t devtmpfs devtmpfs /dev
++    mkdir -p /dev/pts
++    mount -t devpts devpts /dev/pts
++
++    # The vendor ramdisk is flattened at /lib/modules. Point modprobe at the
++    # module tree using the kernel release expected on this target.
++    KREL=${kernel.modDirVersion}
++    mkdir -p /lib/modules
++    [ -e /lib/modules/$KREL ] || ln -s . /lib/modules/$KREL
++
++    if [ -f /lib/modules/modules.load ]; then
++        while IFS= read -r module; do
++            [ -n "$module" ] || continue
++            modprobe "''${module%.ko}" || true
++        done < /lib/modules/modules.load
++    fi
++
++    root=
++    for candidate in /dev/mmcblk0p81 /dev/disk/by-partlabel/userdata /dev/block/by-name/userdata; do
++        if [ -b "$candidate" ]; then
++            root=$candidate
++            break
++        fi
++    done
++
++    if [ -z "$root" ]; then
++        for candidate in /dev/mmcblk0p*; do
++            [ -b "$candidate" ] || continue
++            if blkid "$candidate" | grep -q 'TYPE="ext4"'; then
++                root=$candidate
++                break
++            fi
++        done
++    fi
++
++    [ -n "$root" ] || { echo "google-luna: userdata partition not found" > /dev/kmsg; exec sh; }
++    mount -t ext4 -o rw,noatime "$root" /mnt || { echo "google-luna: failed to mount $root" > /dev/kmsg; exec sh; }
++
++    resolve_rooted() {
++        path=$1
++        while [ -L "/mnt$path" ]; do
++            target=$(readlink "/mnt$path")
++            case "$target" in
++                /*) path=$target ;;
++                *) path=''${path%/*}/$target ;;
++            esac
++        done
++        printf '%s\n' "$path"
++    }
++
++    generation=
++    for profile in /mnt/nix/var/nix/profiles/system /mnt/nix/var/nix/profiles/system-*-link; do
++        [ -e "$profile" ] || [ -L "$profile" ] || continue
++        resolved=$(resolve_rooted "''${profile#/mnt}")
++        if [ -f "/mnt$resolved/init" ]; then
++            generation=$resolved
++            break
++        fi
++    done
++    if [ -z "$generation" ] && [ -f /mnt/nix-path-registration ]; then
++        generation=$(grep -m1 '^/nix/store/.*-nixos-system-' /mnt/nix-path-registration || true)
++    fi
++
++    [ -e "/mnt$generation/init" ] || { echo "google-luna: NixOS generation not found" > /dev/kmsg; exec sh; }
++
++    mkdir -p /mnt/proc /mnt/sys /mnt/dev /mnt/run /mnt/dev/pts /mnt/tmp
++    mount --move /proc /mnt/proc
++    mount --move /sys /mnt/sys
++    mount --move /dev /mnt/dev
++    mount -t tmpfs tmpfs /mnt/run
++    exec switch_root /mnt "$generation/init"
++  '';
++  initramfs = host.runCommand "google-luna-initramfs" { nativeBuildInputs = [ host.cpio ]; } ''
++    mkdir -p root/bin root/lib root/etc root/proc root/sys root/dev root/mnt root/run
++    cp ${busybox}/bin/busybox root/bin/busybox
++    for applet in sh mount umount mkdir ln sleep mknod modprobe insmod dmesg blkid grep sed awk cat test readlink switch_root; do
++      ln -s busybox root/bin/$applet
++    done
++    cp ${initramfsInit} root/init
++    chmod 0755 root/init
++    (cd root && find . -print0 | sort -z | cpio --null -o -H newc --owner root:root) | gzip -9 > $out
++  '';
 +  checkSize = image: limit: ''
 +    size=$(stat -c %s "${image}")
 +    if [ "$size" -gt ${toString limit} ]; then
@@ -113,9 +204,8 @@ index 00000000..5d7f0358
 +          ${checkSize "$out/vendor_kernel_boot.img" 67108864}
 +
 +          touch empty_kernel
-+          ${host.gzip}/bin/gzip -dc ${initrd} | lz4 -l -9 > initramfs.lz4
 +          ${mkbootimg} --header_version 4 --kernel empty_kernel \
-+            --ramdisk initramfs.lz4 -o "$out/init_boot.img"
++            --ramdisk ${initramfs} -o "$out/init_boot.img"
 +          ${checkSize "$out/init_boot.img" 8388608}
 +
 +          cp ${rootfs} "$out/userdata.img"
@@ -219,10 +309,10 @@ index 00000000..0c098c76
 +  -exec cp --update=none-fail -t "$vendorDestination" {} +
 diff --git a/devices/google-luna/default.nix b/devices/google-luna/default.nix
 new file mode 100644
-index 00000000..4a4790e4
+index 00000000..8b065e62
 --- /dev/null
 +++ b/devices/google-luna/default.nix
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,122 @@
 +{
 +  config,
 +  lib,
@@ -253,6 +343,13 @@ index 00000000..4a4790e4
 +    vendorModules = cfg.vendorModules;
 +    initrd = config.mobile.outputs.initrd;
 +    rootfs = config.mobile.generatedFilesystems.rootfs.imagePath;
++  };
++  # google-luna pairs an arm64 kernel with armv7l userspace. NixOS builds
++  # cpupower from boot.kernelPackages, where linuxPackagesFor would otherwise
++  # take pciutils from the armv7l package set but link with the arm64 kernel's
++  # toolchain. Build the userspace helper from the system package set instead.
++  lunaCpupower = pkgs.callPackage "${pkgs.path}/pkgs/os-specific/linux/cpupower" {
++    inherit kernel;
 +  };
 +in
 +{
@@ -312,6 +409,13 @@ index 00000000..4a4790e4
 +      SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="pixart_pat9126", SYMLINK+="input/crown"
 +    '';
 +    boot.extraModulePackages = [ cfg.vendorModules ];
++    boot.kernelPackages = lib.mkForce (
++      (pkgs.linuxPackagesFor kernel).extend (
++        _final: _prev: {
++          cpupower = lunaCpupower;
++        }
++      )
++    );
 +    boot.kernelParams = [
 +      "datapart=/dev/disk/by-partlabel/userdata"
 +      "console=tty0"

@@ -1,18 +1,18 @@
-From 52da6a542370609c27e7d3d475ce87f546f3bf84 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mio <mio@mio19.uk>
 Date: Mon, 9 Nov 2026 10:55:51 +1100
-Subject: [PATCH] asteroid: package Android graphics and EGL diagnostics
+Subject: [PATCH 1/1] asteroid: package Android graphics and EGL diagnostics
 
 ---
  overlay/asteroidos/default.nix                |  12 ++
  overlay/asteroidos/egl-probe/default.nix      |  35 +++
  overlay/asteroidos/egl-probe/egl-probe.c      | 123 +++++++++++
- .../qt6-qpa-hwcomposer-plugin/default.nix     | 186 ++++++++++++++++
+ .../qt6-qpa-hwcomposer-plugin/default.nix     | 191 ++++++++++++++++
  .../hwc-present-diagnostics.patch             | 204 ++++++++++++++++++
  ...failing-test-for-wayland-less-builds.patch |  24 ---
- overlay/libhybris/default.nix                 |  51 ++++-
+ overlay/libhybris/default.nix                 |  92 ++++++--
  overlay/oans/default.nix                      |  61 ++++++
- 8 files changed, 661 insertions(+), 35 deletions(-)
+ 8 files changed, 706 insertions(+), 36 deletions(-)
  create mode 100644 overlay/asteroidos/egl-probe/default.nix
  create mode 100644 overlay/asteroidos/egl-probe/egl-probe.c
  create mode 100644 overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
@@ -222,10 +222,10 @@ index 00000000..c8c7f189
 +}
 diff --git a/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix b/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
 new file mode 100644
-index 00000000..a4b3a5ed
+index 00000000..67ca354e
 --- /dev/null
 +++ b/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,191 @@
 +{
 +  lib,
 +  stdenv,
@@ -302,6 +302,11 @@ index 00000000..a4b3a5ed
 +  strictDeps = true;
 +  dontWrapQtApps = true;
 +
++  # qmake probes the compiler before applying the project's INCLUDEPATH.
++  # Expose the Android root (containing cutils/ and system/) through the
++  # compiler wrapper so the HWC2 pre-include can resolve hardware.h's includes.
++  NIX_CFLAGS_COMPILE = [ "-I${libhybris.androidHeadersInclude}" ];
++
 +  nativeBuildInputs = [
 +    pkg-config
 +    qmakeCrossHook
@@ -312,7 +317,7 @@ index 00000000..a4b3a5ed
 +    qt6.qtdeclarative
 +    qt6.qtwayland
 +    libhybris
-+    libhybris.androidHeaders
++    libhybris.androidHeadersInclude
 +    hwc2Headers
 +    libudev
 +    glib
@@ -653,10 +658,10 @@ index 20e222dc..00000000
 -2.23.0
 -
 diff --git a/overlay/libhybris/default.nix b/overlay/libhybris/default.nix
-index 37b0df7d..0d9fefab 100644
+index 37b0df7d..51541366 100644
 --- a/overlay/libhybris/default.nix
 +++ b/overlay/libhybris/default.nix
-@@ -2,11 +2,15 @@
+@@ -2,35 +2,79 @@
  stdenv
  , lib
  , fetchFromGitHub
@@ -670,9 +675,49 @@ index 37b0df7d..0d9fefab 100644
 +, buildPackages
 +, meta-asteroid-src ? null
  , useLegacyProperties ? false
++, runCommand
  }:
  
-@@ -17,20 +21,23 @@ let
+ let
+   inherit (stdenv) targetPlatform buildPlatform;
+   libPrefix = if targetPlatform == buildPlatform then ""
+     else stdenv.targetPlatform.config;
++  mergedAndroidHeaders = runCommand "libhybris-android-headers" { } ''
++    mkdir -p $out
++    cp -rs ${android-headers}/include/android/* $out/
++    chmod -R u+w $out
++    rm -f $out/hardware/{hardware,hwcomposer,hwcomposer2,hwcomposer_defs}.h
++    # The device's Android 6 graphics.h omits stddef.h even though it uses
++    # size_t. Include it so the merged HWC2 headers compile cleanly.
++    sed -i '1i #include <stddef.h>' $out/system/graphics.h
++      cp -rsf ${runCommand "android-hwc2-headers" { } ''
++      mkdir -p $out/include/hardware
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hardware.h";
++          hash = "sha256-BcwvAQjWyH42OEOAVZlD00rNEE48Kt6a66RBXPsjrug=";
++        }
++      } $out/include/hardware/hardware.h
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hwcomposer_defs.h";
++          hash = "sha256-EVaqgi02FTjk05/LXmQoFbcnD71Vq4bfVSWtMhwIWbk=";
++        }
++      } $out/include/hardware/hwcomposer_defs.h
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hwcomposer.h";
++          hash = "sha256-52Muk+CQ49AyExV2ar3pJLv9f0BUccvRiFRbGoDhKYo=";
++        }
++      } $out/include/hardware/hwcomposer.h
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hwcomposer2.h";
++          hash = "sha256-7dGJu6O0WETDnvlyQfIj7gAn+9WuwQ761vfYjWu4Wzg=";
++        }
++      } $out/include/hardware/hwcomposer2.h
++    ''}/include/* $out/
++  '';
  in
  stdenv.mkDerivation {
    pname = "libhybris";
@@ -704,7 +749,7 @@ index 37b0df7d..0d9fefab 100644
  
    postAutoreconf = ''
      substituteInPlace configure \
-@@ -38,9 +45,8 @@ stdenv.mkDerivation {
+@@ -38,9 +82,8 @@ stdenv.mkDerivation {
    '';
  
    NIX_CFLAGS_COMPILE = [
@@ -716,10 +761,14 @@ index 37b0df7d..0d9fefab 100644
      "-Wno-implicit-function-declaration"
      "-Wno-incompatible-pointer-types"
      "-Wno-int-conversion"
-@@ -52,15 +58,38 @@ stdenv.mkDerivation {
+@@ -51,16 +94,41 @@ stdenv.mkDerivation {
+   ];
  
    configureFlags = [
-     "--with-android-headers=${android-headers}/include/android/"
+-    "--with-android-headers=${android-headers}/include/android/"
++    # The generic Android 23 headers predate HWC2. Point configure at a
++    # merged root so libhybris builds the HWC2 compatibility layer too.
++    "--with-android-headers=${mergedAndroidHeaders}/"
 +    # Upstream meta-asteroid libhybris_git.bbappend.
 +    "--enable-wayland"
 +    "--with-default-egl-platform=wayland"
@@ -751,7 +800,7 @@ index 37b0df7d..0d9fefab 100644
 +  passthru = {
 +    # Android headers this libhybris was configured against. Out-of-tree
 +    # libhybris plugins must compile against the same set.
-+    androidHeaders = android-headers;
++    androidHeaders = "${android-headers}/include/android";
 +    androidHeadersInclude = "${android-headers}/include/android";
 +  };
  }
@@ -822,6 +871,3 @@ index 00000000..e6888d6f
 +    mainProgram = "oans";
 +  };
 +})
--- 
-2.56.0
-
