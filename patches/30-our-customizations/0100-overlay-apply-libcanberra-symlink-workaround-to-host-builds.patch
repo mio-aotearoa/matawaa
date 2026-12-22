@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Wed, 23 Dec 2026 07:56:54 +1100
+Subject: [PATCH 2/4] overlay: apply libcanberra symlink workaround to host
+ builds
+
+---
+ overlay/cross-compile.nix | 22 +++++++++++++---------
+ 1 file changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/overlay/cross-compile.nix b/overlay/cross-compile.nix
+index dd96aa1f..49a28647 100644
+--- a/overlay/cross-compile.nix
++++ b/overlay/cross-compile.nix
+@@ -9,6 +9,17 @@ let
+   superStdenv = super.stdenv or null;
+   isCross =
+     superStdenv != null && superStdenv.buildPlatform.system != superStdenv.hostPlatform.system;
++  # libtool relinks the libcanberra-multi plugin before make install creates
++  # the libcanberra.so symlink, so the linker cannot resolve -lcanberra with
++  # current binutils. Pre-create the symlink from the build tree. This also
++  # applies to the native buildPackages stage of a cross build, where
++  # isCross is false; apply it in both branches.
++  libcanberraPatched = super.libcanberra.overrideAttrs (old: {
++    preInstall = (old.preInstall or "") + ''
++      mkdir -p $out/lib
++      ln -sf "$PWD/src/.libs/libcanberra.so.0.2.5" "$out/lib/libcanberra.so"
++    '';
++  });
+ in
+ if !isCross then
+   {
+@@ -16,6 +27,7 @@ if !isCross then
+     # target Qt libraries during cross compilation. Their dependencies and
+     # toolchains still come from the current Nixpkgs package set.
+     qt6 = final.callPackage ./vendor/qt-6.11 { };
++    libcanberra = libcanberraPatched;
+   }
+ else
+   let
+@@ -37,15 +49,7 @@ else
+       enableParallelBuilding = false;
+     });
+ 
+-    # libtool relinks the libcanberra-multi plugin before make install creates
+-    # the libcanberra.so symlink, so the linker cannot resolve -lcanberra with
+-    # current binutils. Pre-create the symlink from the build tree.
+-    libcanberra = super.libcanberra.overrideAttrs (old: {
+-      preInstall = (old.preInstall or "") + ''
+-        mkdir -p $out/lib
+-        ln -sf "$PWD/src/.libs/libcanberra.so.0.2.5" "$out/lib/libcanberra.so"
+-      '';
+-    });
++    libcanberra = libcanberraPatched;
+ 
+     # libmad 0.16.5 uses a lowercase CMake boolean operator in its ARM path.
+     # Correct the syntax while retaining upstream's disabled assembly branch.

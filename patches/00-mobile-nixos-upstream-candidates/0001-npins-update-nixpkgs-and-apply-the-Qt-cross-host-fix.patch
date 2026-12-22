@@ -31,9 +31,9 @@ index 8a487595..a9aa4d9e 100644
 +      },
 +      "branch": "nixpkgs-unstable",
 +      "submodules": false,
-+      "revision": "aa994752b26810444f71141fd14eb427c0748824",
-+      "url": "https://github.com/NixOS/nixpkgs/archive/aa994752b26810444f71141fd14eb427c0748824.tar.gz",
-+      "hash": "sha256-TlmpqH6o1ciXoNPdBIHY8RT2AiH9EOpE5wBr7PCz4eI="
++      "revision": "1e69be93f90631933f1b6cb823bc985c152d2575",
++      "url": "https://github.com/NixOS/nixpkgs/archive/1e69be93f90631933f1b6cb823bc985c152d2575.tar.gz",
++      "hash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A="
      }
    },
    "version": 8

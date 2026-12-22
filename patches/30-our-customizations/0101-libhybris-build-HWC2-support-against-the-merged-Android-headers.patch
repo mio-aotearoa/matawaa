@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Wed, 23 Dec 2026 07:56:54 +1100
+Subject: [PATCH 3/4] libhybris: build HWC2 support against the merged Android
+ headers
+
+---
+ .../qt6-qpa-hwcomposer-plugin/default.nix     |  7 ++-
+ overlay/libhybris/default.nix                 | 43 ++++++++++++++++++-
+ 2 files changed, 47 insertions(+), 3 deletions(-)
+
+diff --git a/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix b/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
+index 08d04ec2..6ff64000 100644
+--- a/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
++++ b/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
+@@ -76,6 +76,11 @@ stdenv.mkDerivation {
+   strictDeps = true;
+   dontWrapQtApps = true;
+ 
++  # qmake probes the compiler before applying the project's INCLUDEPATH.
++  # Expose the Android root (containing cutils/ and system/) through the
++  # compiler wrapper so the HWC2 pre-include can resolve hardware.h's includes.
++  NIX_CFLAGS_COMPILE = [ "-I${libhybris.androidHeadersInclude}" ];
++
+   nativeBuildInputs = [
+     pkg-config
+     qmakeCrossHook
+@@ -86,7 +91,7 @@ stdenv.mkDerivation {
+     qt6.qtdeclarative
+     qt6.qtwayland
+     libhybris
+-    libhybris.androidHeaders
++    libhybris.androidHeadersInclude
+     hwc2Headers
+     libudev
+     glib
+diff --git a/overlay/libhybris/default.nix b/overlay/libhybris/default.nix
+index 0d9fefab..51541366 100644
+--- a/overlay/libhybris/default.nix
++++ b/overlay/libhybris/default.nix
+@@ -12,12 +12,49 @@ stdenv
+ , buildPackages
+ , meta-asteroid-src ? null
+ , useLegacyProperties ? false
++, runCommand
+ }:
+ 
+ let
+   inherit (stdenv) targetPlatform buildPlatform;
+   libPrefix = if targetPlatform == buildPlatform then ""
+     else stdenv.targetPlatform.config;
++  mergedAndroidHeaders = runCommand "libhybris-android-headers" { } ''
++    mkdir -p $out
++    cp -rs ${android-headers}/include/android/* $out/
++    chmod -R u+w $out
++    rm -f $out/hardware/{hardware,hwcomposer,hwcomposer2,hwcomposer_defs}.h
++    # The device's Android 6 graphics.h omits stddef.h even though it uses
++    # size_t. Include it so the merged HWC2 headers compile cleanly.
++    sed -i '1i #include <stddef.h>' $out/system/graphics.h
++      cp -rsf ${runCommand "android-hwc2-headers" { } ''
++      mkdir -p $out/include/hardware
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hardware.h";
++          hash = "sha256-BcwvAQjWyH42OEOAVZlD00rNEE48Kt6a66RBXPsjrug=";
++        }
++      } $out/include/hardware/hardware.h
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hwcomposer_defs.h";
++          hash = "sha256-EVaqgi02FTjk05/LXmQoFbcnD71Vq4bfVSWtMhwIWbk=";
++        }
++      } $out/include/hardware/hwcomposer_defs.h
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hwcomposer.h";
++          hash = "sha256-52Muk+CQ49AyExV2ar3pJLv9f0BUccvRiFRbGoDhKYo=";
++        }
++      } $out/include/hardware/hwcomposer.h
++      cp ${
++        fetchurl {
++          url = "https://raw.githubusercontent.com/aosp-mirror/platform_hardware_libhardware/android-10.0.0_r1/include/hardware/hwcomposer2.h";
++          hash = "sha256-7dGJu6O0WETDnvlyQfIj7gAn+9WuwQ761vfYjWu4Wzg=";
++        }
++      } $out/include/hardware/hwcomposer2.h
++    ''}/include/* $out/
++  '';
+ in
+ stdenv.mkDerivation {
+   pname = "libhybris";
+@@ -57,7 +94,9 @@ stdenv.mkDerivation {
+   ];
+ 
+   configureFlags = [
+-    "--with-android-headers=${android-headers}/include/android/"
++    # The generic Android 23 headers predate HWC2. Point configure at a
++    # merged root so libhybris builds the HWC2 compatibility layer too.
++    "--with-android-headers=${mergedAndroidHeaders}/"
+     # Upstream meta-asteroid libhybris_git.bbappend.
+     "--enable-wayland"
+     "--with-default-egl-platform=wayland"
+@@ -89,7 +128,7 @@ stdenv.mkDerivation {
+   passthru = {
+     # Android headers this libhybris was configured against. Out-of-tree
+     # libhybris plugins must compile against the same set.
+-    androidHeaders = android-headers;
++    androidHeaders = "${android-headers}/include/android";
+     androidHeadersInclude = "${android-headers}/include/android";
+   };
+ }
