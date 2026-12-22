@@ -133,12 +133,12 @@ index 00000000..a247ed16
 +        wantedBy = [ "timers.target" ];
 +        timerConfig = {
 +          # Suspend/resume discontinuities re-arm OnClockChange=true on every
-+          # ambient wake (~870x overnight); sync at boot, on timezone change,
-+          # and hourly instead.
-+          Unit = "asteroid-seconddisplay-sync-time.service";
++          # ambient wake (~870x overnight); sync after Android/BG Sidekick HAL
++          # finishes booting, on timezone change, and hourly instead. Upstream
++          # timer already sets Unit=.
 +          OnClockChange = false;
 +          OnTimezoneChange = true;
-+          OnBootSec = "30s";
++          OnBootSec = "90s";
 +          OnCalendar = "hourly";
 +        };
 +      };
