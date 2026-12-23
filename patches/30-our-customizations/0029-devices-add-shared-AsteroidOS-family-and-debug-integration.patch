@@ -4,8 +4,8 @@ Date: Mon, 9 Nov 2026 10:55:55 +1100
 Subject: [PATCH] devices: add shared AsteroidOS family and debug integration
 
 ---
- devices/families/asteroidos.nix | 371 ++++++++++++++++++++++++++++++++
- 1 file changed, 371 insertions(+)
+ devices/families/asteroidos.nix | 373 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 373 insertions(+)
  create mode 100644 devices/families/asteroidos.nix
 
 diff --git a/devices/families/asteroidos.nix b/devices/families/asteroidos.nix
@@ -13,7 +13,7 @@ new file mode 100644
 index 00000000..35afae13
 --- /dev/null
 +++ b/devices/families/asteroidos.nix
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,373 @@
 +{
 +  config,
 +  options,
@@ -58,6 +58,8 @@ index 00000000..35afae13
 +  # rules implement that loop-image attachment path. Keep legacy loop handling.
 +  systemd.suppressedSystemUnits = lib.mkIf (kernelMode == "legacy-systemd257") [
 +    "systemd-loop@.service"
++    "systemd-coredump-register.service"
++    "systemd-coredumpd.service"
 +  ];
 +
 +  # New NixOS adds user VM/storage/password units absent from systemd 257.
