@@ -5,14 +5,14 @@ Subject: [PATCH] asteroid: package launcher and Nemo QML plugins
 
 ---
  .../asteroid-launcher/circlemask-qrc.patch    |  15 ++
- .../asteroidos/asteroid-launcher/default.nix  | 149 ++++++++++++++++++
+ .../asteroidos/asteroid-launcher/default.nix  | 150 ++++++++++++++++++
  .../display-on-startup.patch                  |  44 +++++
  .../org.nemomobile.compositor.conf            |  28 ++++
  .../qml-boot-diagnostics.patch                | 109 +++++++++++++
  .../splash-no-opacitymask.patch               |  54 +++++++
  overlay/asteroidos/default.nix                |  18 +++
  .../nemo-qml-plugin-dbus/default.nix          |  49 ++++++
- 8 files changed, 466 insertions(+)
+ 8 files changed, 467 insertions(+)
  create mode 100644 overlay/asteroidos/asteroid-launcher/circlemask-qrc.patch
  create mode 100644 overlay/asteroidos/asteroid-launcher/default.nix
  create mode 100644 overlay/asteroidos/asteroid-launcher/display-on-startup.patch
@@ -44,10 +44,10 @@ index 00000000..d8a0670d
 + }
 diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
 new file mode 100644
-index 0000000..d4d3123
+index 00000000..8a23fd57
 --- /dev/null
 +++ b/overlay/asteroidos/asteroid-launcher/default.nix
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,150 @@
 +{
 +  lib,
 +  stdenv,
@@ -70,6 +70,7 @@ index 0000000..d4d3123
 +  kdePackages,
 +  buildPackages,
 +  libhybris,
++  isLegacy ? true,
 +  noUsrShareHook,
 +}:
 +
@@ -175,10 +176,10 @@ index 0000000..d4d3123
 +    dbus
 +    dbus-glib
 +    systemd
-+    libhybris
-+  ];
++  ]
++  ++ lib.optional isLegacy libhybris;
 +
-+  qtWrapperArgs = [
++  qtWrapperArgs = lib.optionals isLegacy [
 +    "--prefix"
 +    "LD_LIBRARY_PATH"
 +    ":"

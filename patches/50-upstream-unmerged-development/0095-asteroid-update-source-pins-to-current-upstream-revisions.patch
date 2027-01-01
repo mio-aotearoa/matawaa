@@ -318,7 +318,7 @@ index 47ce782e..f0464ccb 100644
  
    upstreamPatch =
 diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
-index 7ed0dced..3505f29c 100644
+index 78b19994..cbc1b71e 100644
 --- a/examples/asteroid/asteroid-desktop.nix
 +++ b/examples/asteroid/asteroid-desktop.nix
 @@ -63,6 +63,12 @@ let
@@ -360,12 +360,11 @@ index 7ed0dced..3505f29c 100644
        environment.etc."xdg/QtProject/Sensors.conf".source =
          "${pkgs.qt6.qtsensors}/etc/xdg/QtProject/Sensors.conf";
  
-@@ -1006,7 +1022,6 @@ in
+@@ -1006,6 +1022,5 @@ in
              # On modern mainline targets, use eglfs on DRM/KMS.
-             EGL_PLATFORM = if isLegacy then "hwcomposer" else "eglfs";
+             EGL_PLATFORM = if isLegacy then "hwcomposer" else "gbm";
              QT_QPA_PLATFORM = if isLegacy then "hwcomposer" else "eglfs";
 -            QT_ENABLE_GLYPH_CACHE_WORKAROUND = "true";
-             QT_GSTREAMER_CAMERABIN_SRC = "droidcamsrc";
              # Direct Qt diagnostic logs to stderr/launcher.log instead of hidden journal
              QT_FORCE_STDERR_LOGGING = "1";
 diff --git a/overlay/asteroidos/apps/default.nix b/overlay/asteroidos/apps/default.nix

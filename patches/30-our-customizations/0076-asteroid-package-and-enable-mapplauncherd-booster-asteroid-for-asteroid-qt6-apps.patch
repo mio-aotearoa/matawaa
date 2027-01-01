@@ -12,7 +12,7 @@ Subject: [PATCH 09/13] asteroid: package and enable
  create mode 100644 overlay/asteroidos/mapplauncherd-booster-asteroid/default.nix
 
 diff --git a/examples/asteroid/asteroid-desktop.nix b/examples/asteroid/asteroid-desktop.nix
-index 08856d08..a7e35dfb 100644
+index 020be8ce..14a783b2 100644
 --- a/examples/asteroid/asteroid-desktop.nix
 +++ b/examples/asteroid/asteroid-desktop.nix
 @@ -169,8 +169,9 @@ in
@@ -23,7 +23,7 @@ index 08856d08..a7e35dfb 100644
 +          # Provides the invoker command and asteroid-qt6 booster for AsteroidOS Qt app launchers.
            asteroid.mapplauncherd
 +          (asteroid.mapplauncherd-booster-asteroid.override { inherit isLegacy; })
-           asteroid.asteroid-launcher
+           launcher
            asteroid.asteroid-btsyncd
            asteroid.nemo-qml-plugin-dbus
 @@ -253,8 +254,19 @@ in
