@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # x86_64 runners: cross-compile from x86_64 to armv7l
+          # x86_64 runners: cross-compile to each device's target architecture
           - os: ubuntu-24.04
             device: fossil-hoki
             build_mode: cross
@@ -40,28 +40,29 @@ jobs:
             device: fossil-hoki
             build_mode: cross
           - os: ubuntu-24.04-arm
-            device: fossil-hoki-mainline
-            build_mode: cross
-          - os: ubuntu-24.04-arm
             device: oppo-beluga
             build_mode: cross
           - os: ubuntu-24.04-arm
             device: oppo-beluga-mainline
             build_mode: cross
 
-          # aarch64 runners: arm 32-bit native compile (armv7l-linux)
+          # aarch64 runners: build for the device's native userspace ABI
           - os: ubuntu-24.04-arm
             device: fossil-hoki
             build_mode: native
+            build_system: armv7l-linux
           - os: ubuntu-24.04-arm
             device: fossil-hoki-mainline
             build_mode: native
+            build_system: aarch64-linux
           - os: ubuntu-24.04-arm
             device: oppo-beluga
             build_mode: native
+            build_system: armv7l-linux
           - os: ubuntu-24.04-arm
             device: oppo-beluga-mainline
             build_mode: native
+            build_system: armv7l-linux
     steps:
       - name: Check out Matawaa
         uses: actions/checkout@v7
@@ -88,7 +89,7 @@ jobs:
 
       - name: Check and configure 32-bit ARM execution support
         id: check_arm32
-        if: matrix.build_mode == 'native'
+        if: matrix.build_system == 'armv7l-linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -117,17 +118,17 @@ jobs:
 
       - name: Build ${{ matrix.device }} fastboot images (${{ matrix.os }}, ${{ matrix.build_mode }})
         id: image
-        if: matrix.build_mode != 'native' || steps.check_arm32.outputs.can_run == 'true'
+        if: matrix.build_system != 'armv7l-linux' || steps.check_arm32.outputs.can_run == 'true'
         shell: bash
         env:
           DEVICE: ${{ matrix.device }}
-          BUILD_MODE: ${{ matrix.build_mode }}
+          BUILD_SYSTEM: ${{ matrix.build_system }}
         run: |
           set -euo pipefail
           extra_args=()
-          if [ "$BUILD_MODE" = "native" ]; then
-            echo "Building with native 32-bit ARM compilation (system = armv7l-linux)..."
-            extra_args+=(--argstr system armv7l-linux)
+          if [ -n "$BUILD_SYSTEM" ]; then
+            echo "Building natively (system = $BUILD_SYSTEM)..."
+            extra_args+=(--argstr system "$BUILD_SYSTEM")
           else
             echo "Building with cross compilation..."
           fi
