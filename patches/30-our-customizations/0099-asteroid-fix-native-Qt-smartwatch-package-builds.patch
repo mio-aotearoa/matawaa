@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Fri, 1 Jan 2027 21:13:21 +1100
+Subject: [PATCH 1/1] asteroid: fix native Qt smartwatch package builds
+
+---
+ overlay/asteroidos/asteroid-btsyncd/default.nix          | 3 ++-
+ overlay/asteroidos/asteroid-launcher/default.nix         | 3 ++-
+ overlay/asteroidos/keepalive/default.nix                 | 4 ++--
+ overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix | 7 +++++++
+ 4 files changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/overlay/asteroidos/asteroid-btsyncd/default.nix b/overlay/asteroidos/asteroid-btsyncd/default.nix
+index c1e0bb2b..f21d5cfe 100644
+--- a/overlay/asteroidos/asteroid-btsyncd/default.nix
++++ b/overlay/asteroidos/asteroid-btsyncd/default.nix
+@@ -53,7 +53,8 @@ stdenv.mkDerivation {
+     kdePackages.extra-cmake-modules
+     pkg-config
+     qt6.wrapQtAppsHook
+-  ];
++  ]
++  ++ lib.optional (!isCross) qt6.qttools;
+ 
+   cmakeFlags = [
+     "-DECM_DIR=${kdePackages.extra-cmake-modules}/share/ECM/cmake"
+diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
+index 0ca7751d..c37270ce 100644
+--- a/overlay/asteroidos/asteroid-launcher/default.nix
++++ b/overlay/asteroidos/asteroid-launcher/default.nix
+@@ -102,7 +102,8 @@ stdenv.mkDerivation {
+     pkg-config
+     qt6.wrapQtAppsHook
+     noUsrShareHook
+-  ];
++  ]
++  ++ lib.optional (!isCross) qt6.qttools;
+ 
+   cmakeFlags = [
+     "-DECM_DIR=${kdePackages.extra-cmake-modules}/share/ECM/cmake"
+diff --git a/overlay/asteroidos/keepalive/default.nix b/overlay/asteroidos/keepalive/default.nix
+index d83dcfab..a4ba80a3 100644
+--- a/overlay/asteroidos/keepalive/default.nix
++++ b/overlay/asteroidos/keepalive/default.nix
+@@ -30,9 +30,9 @@ stdenv.mkDerivation {
+   # Runtime examples must not retain native Qt or the cross compiler, including
+   # through debug info in files installed outside the standard fixup paths.
+   disallowedReferences = [
+-    buildPackages.qt6.qtbase
+     stdenv.cc.cc
+-  ];
++  ]
++  ++ lib.optional (buildPackages.qt6.qtbase != qt6.qtbase) buildPackages.qt6.qtbase;
+ 
+   patches = [
+     "${metaAsteroidSrc}/recipes-nemomobile/nemo-keepalive/nemo-keepalive/0001-Disable-tests.patch"
+diff --git a/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix b/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
+index 6ff64000..42e9f323 100644
+--- a/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
++++ b/overlay/asteroidos/qt6-qpa-hwcomposer-plugin/default.nix
+@@ -113,6 +113,13 @@ stdenv.mkDerivation {
+   '';
+ 
+   postPatch = ''
++            substituteInPlace qeglfsbackingstore.cpp \
++              --replace-fail '#include <QtGui/QScreen>' $'#include <QtGui/QOpenGLFunctions>\n#include <QtGui/QScreen>' \
++              --replace-fail '    m_program->bind();' $'    auto *functions = m_context->functions();\n    m_program->bind();' \
++              --replace-fail '    glEnableVertexAttribArray(' '    functions->glEnableVertexAttribArray(' \
++              --replace-fail '    glVertexAttribPointer(' '    functions->glVertexAttribPointer(' \
++              --replace-fail '    glDisableVertexAttribArray(' '    functions->glDisableVertexAttribArray('
++
+             substituteInPlace main.cpp \
+               --replace-fail 'Q_PLUGIN_METADATA(IID QPlatformIntegrationFactoryInterface_iid FILE "hwcomposer.json")' \
+                              'Q_PLUGIN_METADATA(IID "org.qt-project.Qt.QPA.QPlatformIntegrationFactoryInterface.5.3" FILE "hwcomposer.json")'
