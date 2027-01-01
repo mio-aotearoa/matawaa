@@ -13,15 +13,15 @@ Subject: [PATCH] asteroid: align source pins and refresh Find Phone patches
  devices/oppo-beluga/kernel/default.nix        |   4 +-
  overlay/asteroidos/apps/default.nix           |   6 +-
  .../asteroidos/apps/settings-find-phone.patch |  29 ++
- .../asteroid-btsyncd/app-bridge.patch         |  27 +-
+ .../asteroid-btsyncd/app-bridge.patch         |  19 +-
  .../asteroidos/asteroid-btsyncd/default.nix   |   7 +-
- .../asteroid-btsyncd/find-phone.patch         | 288 ++++++++++++++++++
+ .../asteroid-btsyncd/find-phone.patch         | 278 ++++++++++++++++++
  .../asteroidos/asteroid-btsyncd/find-phone.sh |  39 +--
  .../asteroidos/asteroid-launcher/default.nix  |   8 +-
  .../asteroid-launcher/find-phone.patch        |  78 +++++
  overlay/asteroidos/default.nix                |   4 +-
  overlay/asteroidos/qml-asteroid/default.nix   |   4 +-
- 17 files changed, 451 insertions(+), 85 deletions(-)
+ 17 files changed, 438 insertions(+), 80 deletions(-)
  create mode 100644 overlay/asteroidos/apps/settings-find-phone.patch
  create mode 100644 overlay/asteroidos/asteroid-btsyncd/find-phone.patch
  create mode 100644 overlay/asteroidos/asteroid-launcher/find-phone.patch
@@ -276,7 +276,7 @@ index 00000000..319b7c7d
 +         toggleOptions["musicButton"] = ({ name: qsTrId("id-toggle-music"), icon: "ios-musical-notes-outline"});
 +         //% "Flashlight"
 diff --git a/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch b/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch
-index 7f5da005..14eebd2c 100644
+index 7f5da005..4dd1c07d 100644
 --- a/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch
 +++ b/overlay/asteroidos/asteroid-btsyncd/app-bridge.patch
 @@ -18,8 +18,8 @@ index 758b697..4ff5042 100644
@@ -304,38 +304,34 @@ index 7f5da005..14eebd2c 100644
  +    addService(new AppBridgeService(7, bus));
   
       qDBusRegisterMetaType<InterfaceList>();
-@@ -52,22 +52,19 @@ index bed5e28..8f28a72 100644
+@@ -52,21 +52,20 @@ index bed5e28..8f28a72 100644
  +
   #endif // COMMON_H
  diff --git a/src/main.cpp b/src/main.cpp
 -index 3c472d5..fce35a0 100644
-+index 6e4d27a..a2672bd 100644
  --- a/src/main.cpp
  +++ b/src/main.cpp
 -@@ -42,11 +42,12 @@ int main(int argc, char **argv)
-+@@ -43,6 +43,12 @@ int main(int argc, char **argv)
++@@ -43,11 +43,11 @@
           fprintf(stderr, "Cannot connect to the D-Bus session bus.\n");
           return 2;
       }
---    /* if (!bus.registerService(SERVICE_NAME)) {
---        fprintf(stderr, "%s\n",
+ -    /* if (!bus.registerService(SERVICE_NAME)) {
+ -        fprintf(stderr, "%s\n",
  +    if (!QDBusConnection::systemBus().registerService(SERVICE_NAME)) {
 -+        fprintf(stderr, "Failed to register D-Bus service %s: %s\n",
 -+                SERVICE_NAME,
--                 qPrintable(QDBusConnection::systemBus().lastError().message()));
--         exit(1);
---    } */
 ++        fprintf(stderr, "Failed to register D-Bus service %s: %s\n", SERVICE_NAME,
-++                qPrintable(QDBusConnection::systemBus().lastError().message()));
+                  qPrintable(QDBusConnection::systemBus().lastError().message()));
+-         exit(1);
++-        exit(1);
+ -    } */
 ++        return 1;
  +    }
-- 
-++
+  
       Application app;
-      Advertisement advert;
-+     BlueZManager bm(app.getPath(), advert.getPath());
 diff --git a/overlay/asteroidos/asteroid-btsyncd/default.nix b/overlay/asteroidos/asteroid-btsyncd/default.nix
-index db6d3224..c1e0bb2b 100644
+index 78fc6f58..b4d8d60b 100644
 --- a/overlay/asteroidos/asteroid-btsyncd/default.nix
 +++ b/overlay/asteroidos/asteroid-btsyncd/default.nix
 @@ -2,7 +2,6 @@
@@ -354,17 +350,17 @@ index db6d3224..c1e0bb2b 100644
 -      url = "https://github.com/AsteroidOS/asteroid-btsyncd/pull/46.diff";
 -      hash = "sha256-jOwLRozbiMjawsUyQin6G66svBzlLlUNpBsWHntGWkw=";
 -    })
-+    # PR #46 at 2835a6d43e7a161a5c7822de2df7f96cfa66e9cc.
++    # PR #46 at d500d0070fff56928c33e344ae3117738356d708.
 +    ./find-phone.patch
      # Generic App Bridge GATT service and D-Bus interface for remote camera and sensor sync
      ./app-bridge.patch
    ];
 diff --git a/overlay/asteroidos/asteroid-btsyncd/find-phone.patch b/overlay/asteroidos/asteroid-btsyncd/find-phone.patch
 new file mode 100644
-index 00000000..de46ca27
+index 00000000..04f78267
 --- /dev/null
 +++ b/overlay/asteroidos/asteroid-btsyncd/find-phone.patch
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,278 @@
 +diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
 +index 662aa0a..758b697 100644
 +--- a/src/CMakeLists.txt
@@ -430,7 +426,7 @@ index 00000000..de46ca27
 + #include "common.h"
 + 
 + typedef QMap<QString, QVariantMap> InterfaceList;
-+@@ -40,10 +41,12 @@ public:
++@@ -40,10 +41,12 @@ class Application : public QObject
 +     Application(QDBusConnection bus = QDBusConnection::systemBus(), QObject *parent = 0);
 +     QDBusObjectPath getPath();
 +     void addService(Service *service);
@@ -612,7 +608,7 @@ index 00000000..de46ca27
 ++
 ++#endif // FINDPHONESERVICE_H
 +diff --git a/src/main.cpp b/src/main.cpp
-+index 3c472d5..6e4d27a 100644
++index 3c472d5..dd4b79d 100644
 +--- a/src/main.cpp
 ++++ b/src/main.cpp
 +@@ -25,6 +25,7 @@
@@ -623,17 +619,7 @@ index 00000000..de46ca27
 + 
 + int main(int argc, char **argv)
 + {
-+@@ -42,16 +43,23 @@ int main(int argc, char **argv)
-+         fprintf(stderr, "Cannot connect to the D-Bus session bus.\n");
-+         return 2;
-+     }
-+-    /* if (!bus.registerService(SERVICE_NAME)) {
-+-        fprintf(stderr, "%s\n",
-+-                qPrintable(QDBusConnection::systemBus().lastError().message()));
-+-        exit(1);
-+-    } */
-+-
-+     Application app;
++@@ -52,6 +53,19 @@ int main(int argc, char **argv)
 +     Advertisement advert;
 +     BlueZManager bm(app.getPath(), advert.getPath());
 + 
@@ -704,7 +690,7 @@ index d34883f4..3bee68e2 100644
 +exec busctl --user call org.asteroidos.btsyncd /org/asteroidos/btsyncd/findphone \
 +    org.asteroidos.btsyncd.FindPhone ringPhone b "$ring"
 diff --git a/overlay/asteroidos/asteroid-launcher/default.nix b/overlay/asteroidos/asteroid-launcher/default.nix
-index 0218c664..90da5bf7 100644
+index b53f100a..07c70124 100644
 --- a/overlay/asteroidos/asteroid-launcher/default.nix
 +++ b/overlay/asteroidos/asteroid-launcher/default.nix
 @@ -65,11 +65,9 @@ stdenv.mkDerivation {
@@ -836,6 +822,3 @@ index 4df50532..4970371a 100644
    };
  
    strictDeps = true;
--- 
-2.56.1
-
