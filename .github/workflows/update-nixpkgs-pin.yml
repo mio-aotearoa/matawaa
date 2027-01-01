@@ -59,7 +59,7 @@ jobs:
           nix flake update nixpkgs
 
           echo "Rebuilding patch series..."
-          ./scripts/rebuildPatches.sh
+          ./scripts/rebuildPatches.sh --category 50-upstream-unmerged-development
 
           echo "Formatting nix files..."
           nix shell nixpkgs#nixfmt --command nixfmt flake.nix
