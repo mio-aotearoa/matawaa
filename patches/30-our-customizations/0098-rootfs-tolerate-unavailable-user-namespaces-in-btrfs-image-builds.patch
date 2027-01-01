@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mio <mio-aotearoa@mio19.uk>
+Date: Fri, 1 Jan 2027 19:12:44 +1100
+Subject: [PATCH 1/1] rootfs: tolerate unavailable user namespaces in btrfs
+ image builds
+
+---
+ .../filesystem-image/filesystem/btrfs.nix     | 19 +++++++++++++++----
+ 1 file changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/overlay/image-builder/filesystem-image/filesystem/btrfs.nix b/overlay/image-builder/filesystem-image/filesystem/btrfs.nix
+index 5edbc59c..b2c46456 100644
+--- a/overlay/image-builder/filesystem-image/filesystem/btrfs.nix
++++ b/overlay/image-builder/filesystem-image/filesystem/btrfs.nix
+@@ -77,10 +77,21 @@ in
+ 
+       buildPhases = {
+         copyPhase = ''
+-          # Map the unprivileged Nix build user (uid 1000) to root (0:0) so
+-          # mkfs.btrfs -r . does not stamp uid 1000 (ceres on the watch) onto /
+-          # and break systemd-tmpfiles safe-path-transition checks at boot.
+-          unshare -r mkfs.btrfs \
++          # Map the unprivileged Nix build user (uid 1000) to root (0:0) when
++          # user namespaces are available. Some CI sandboxes disallow the UID
++          # mapping, so fall back to the build user and let stage-2 repair the
++          # image's top-level ownership.
++          mkfs_btrfs() {
++            mkfs.btrfs "$@"
++          }
++          if unshare -r true >/dev/null 2>&1; then
++            mkfs_btrfs() {
++              unshare -r mkfs.btrfs "$@"
++            }
++          else
++            echo "User namespaces unavailable; creating the image as the build user."
++          fi
++          mkfs_btrfs \
+             -f \
+             -O ^block-group-tree \
+             -r . \
