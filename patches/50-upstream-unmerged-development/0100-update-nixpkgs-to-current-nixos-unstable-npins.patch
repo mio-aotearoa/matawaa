@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "github-actions[bot]"
+ <41898282+github-actions[bot]@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 11:10:14 +0000
+Subject: [PATCH 1/1] update nixpkgs to current nixos-unstable (npins)
+
+---
+ npins/sources.json | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/npins/sources.json b/npins/sources.json
+index 20eda3aa..522e017e 100644
+--- a/npins/sources.json
++++ b/npins/sources.json
+@@ -9,9 +9,9 @@
+       },
+       "branch": "nixpkgs-unstable",
+       "submodules": false,
+-      "revision": "1e69be93f90631933f1b6cb823bc985c152d2575",
+-      "url": "https://github.com/NixOS/nixpkgs/archive/1e69be93f90631933f1b6cb823bc985c152d2575.tar.gz",
+-      "hash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A="
++      "revision": "2996381a2e5e795cb45c4fa0d24255d4684a71f1",
++      "url": "https://github.com/NixOS/nixpkgs/archive/2996381a2e5e795cb45c4fa0d24255d4684a71f1.tar.gz",
++      "hash": "sha256-xQAWkXG5n1Reh5VymMyQsbUHhemRqeKTVYo7jw7jr1o="
+     }
+   },
+   "version": 8
